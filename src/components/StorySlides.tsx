@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Calendar,
   Camera,
@@ -8,9 +8,16 @@ import {
   Download,
   Flame,
   Mountain,
+  X,
   Zap,
 } from 'lucide-react';
-import { MeasurementUnit, SlideId, YearRecap } from '../types/strava';
+import {
+  MeasurementUnit,
+  ParsedRoute,
+  PosterThemeId,
+  SlideId,
+  YearRecap,
+} from '../types/strava';
 import {
   formatDistance,
   formatDistanceNumber,
@@ -23,7 +30,6 @@ import {
   OrbitalRingsAccent,
   ScrollingTicker,
   SportGlyph,
-  SweepingOrangeRibbon,
   YearInMotionMark,
   YellowScallopBadge,
 } from './BrandMotifs';
@@ -32,7 +38,23 @@ interface SlideProps {
   slideId: SlideId;
   recap: YearRecap;
   unit: MeasurementUnit;
+  onUnitChange: (unit: MeasurementUnit) => void;
+  lightboxOpen: boolean;
+  onLightboxChange: (open: boolean) => void;
 }
+
+export const POSTER_THEMES: {
+  id: PosterThemeId;
+  label: string;
+  accent: string;
+  ribbon: string;
+  tickerBg: string;
+}[] = [
+  { id: 'orange', label: 'Orange', accent: '#FC4C02', ribbon: '#FC4C02', tickerBg: 'rgba(20, 4, 4, 0.84)' },
+  { id: 'volt', label: 'Volt', accent: '#FFD200', ribbon: '#FFD200', tickerBg: 'rgba(18, 16, 4, 0.86)' },
+  { id: 'ice', label: 'Ice', accent: '#00C2E0', ribbon: '#00C2E0', tickerBg: 'rgba(4, 18, 22, 0.86)' },
+  { id: 'mono', label: 'Mono', accent: '#E5E7EB', ribbon: '#D1D5DB', tickerBg: 'rgba(12, 12, 14, 0.88)' },
+];
 
 function AnimatedNumber({
   value,
@@ -69,35 +91,74 @@ function AnimatedNumber({
   return <>{Math.round(display).toLocaleString()}</>;
 }
 
-export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }) => {
+function formatPaceOrSpeed(route: ParsedRoute, unit: MeasurementUnit): string {
+  if (route.distanceMeters <= 0 || route.movingTimeSec <= 0) return '—';
+  const isRide = route.activityType.toLowerCase().includes('ride') || route.activityType.toLowerCase().includes('cycl');
+  if (isRide) {
+    const kmh = (route.distanceMeters / 1000) / (route.movingTimeSec / 3600);
+    return unit === 'imperial' ? `${(kmh / 1.609344).toFixed(1)} mph` : `${kmh.toFixed(1)} km/h`;
+  }
+  const distUnits = unit === 'imperial' ? route.distanceMeters / 1609.344 : route.distanceMeters / 1000;
+  const minPerUnit = route.movingTimeSec / 60 / distUnits;
+  const mins = Math.floor(minPerUnit);
+  const secs = Math.round((minPerUnit - mins) * 60);
+  const adjMins = secs === 60 ? mins + 1 : mins;
+  const adjSecs = secs === 60 ? 0 : secs;
+  return `${adjMins}:${String(adjSecs).padStart(2, '0')} /${unit === 'imperial' ? 'mi' : 'km'}`;
+}
+
+export const StorySlideContent: React.FC<SlideProps> = ({
+  slideId,
+  recap,
+  unit,
+  onUnitChange,
+  onLightboxChange,
+}) => {
   const reduceMotion = useReducedMotion();
   const [exporting, setExporting] = useState(false);
   const [exported, setExported] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [customPhoto, setCustomPhoto] = useState<string | undefined>(undefined);
+  const [posterTheme, setPosterTheme] = useState<PosterThemeId>('orange');
+  const [selectedRoute, setSelectedRoute] = useState<ParsedRoute | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
 
-  // 3-beat opening on Slide 1 inspired directly by main.mp4 -> YEAR_IN_SPORT.mp4
-  // Beat 1 (0-1.1s): Full-bleed #FC4C02 swipe curtain with centered white sport icon
-  // Beat 2 (1.1-2.7s): Pitch-black + curved top/bottom orange ribbon + icon + "Nice work!"
-  // Beat 3 (2.7s+): "26 / YEAR IN MOTION" + diagonal ticker
-  const [introBeat, setIntroBeat] = useState<1 | 2 | 3>(reduceMotion ? 3 : 1);
+  // Smooth overlapping 3-phase Slide 1 intro timeline
+  const [introPhase, setIntroPhase] = useState<1 | 2 | 3>(reduceMotion ? 3 : 1);
   useEffect(() => {
     if (slideId !== 'intro' || reduceMotion) {
-      setIntroBeat(3);
+      setIntroPhase(3);
       return;
     }
-    setIntroBeat(1);
-    const t1 = setTimeout(() => setIntroBeat(2), 1100);
-    const t2 = setTimeout(() => setIntroBeat(3), 2700);
+    setIntroPhase(1);
+    const t1 = window.setTimeout(() => setIntroPhase(2), 1150);
+    const t2 = window.setTimeout(() => setIntroPhase(3), 2650);
     return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
     };
   }, [slideId, reduceMotion]);
 
+  useEffect(() => {
+    if (slideId !== 'routes') {
+      setSelectedRoute(null);
+      onLightboxChange(false);
+    }
+  }, [slideId, onLightboxChange]);
+
   const effectiveAvatar = customPhoto ?? recap.avatarDataUrl;
   const primarySport = recap.sports[0]?.type ?? 'Run';
+  const activeTheme = POSTER_THEMES.find((t) => t.id === posterTheme) ?? POSTER_THEMES[0];
+
+  const openRoute = (route: ParsedRoute) => {
+    setSelectedRoute(route);
+    onLightboxChange(true);
+  };
+
+  const closeRoute = () => {
+    setSelectedRoute(null);
+    onLightboxChange(false);
+  };
 
   const handleDownloadPng = async () => {
     try {
@@ -105,7 +166,8 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
       setExportError(null);
       const blob = await renderSummaryCardPng(
         { ...recap, avatarDataUrl: effectiveAvatar },
-        unit
+        unit,
+        posterTheme
       );
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -129,7 +191,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
     }
   };
 
-  // SLIDE 1: MAIN.MP4 OPENING ANIMATION -> YEAR IN MOTION 2026 REVEAL
+  // SLIDE 1: BUTTERY SMOOTH main.mp4 SWIPE -> "Nice work!" -> "26 / YEAR IN MOTION"
   if (slideId === 'intro') {
     return (
       <div
@@ -137,7 +199,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
           position: 'relative',
           flex: 1,
           borderRadius: 24,
-          background: '#060607',
+          background: 'rgba(6, 6, 7, 0.55)',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
@@ -147,119 +209,92 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
           padding: '24px 20px',
         }}
       >
-        {/* Beat 1: main.mp4 full-bleed #FC4C02 curved curtain wipe */}
-        {introBeat === 1 && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            pointerEvents: 'none',
+          }}
+        >
+          <OrbitalRingsAccent mode="orbit" />
+        </div>
+
+        {/* Continuous smooth orange curtain sweep across Phase 1 -> Phase 2 */}
+        {!reduceMotion && (
           <motion.div
-            key="main-curtain"
-            initial={{ x: '-100%' }}
-            animate={{ x: '0%' }}
-            exit={{ x: '100%' }}
-            transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
+            initial={{ x: '-105%', borderRadius: '0 40% 40% 0' }}
+            animate={{ x: ['-105%', '0%', '105%'] }}
+            transition={{
+              duration: 1.5,
+              times: [0, 0.45, 1],
+              ease: [0.65, 0, 0.35, 1],
+            }}
             style={{
               position: 'absolute',
-              inset: 0,
+              inset: -12,
               background: '#FC4C02',
-              zIndex: 8,
+              zIndex: 10,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              pointerEvents: 'none',
             }}
           >
             <motion.div
-              initial={{ scale: 0.65, rotate: -14, opacity: 0 }}
-              animate={{ scale: 1.1, rotate: 0, opacity: 1 }}
-              transition={{ duration: 0.55, delay: 0.25, ease: 'easeOut' }}
+              initial={{ scale: 0.7, opacity: 0 }}
+              animate={{ scale: [0.7, 1.15, 0.9], opacity: [0, 1, 0] }}
+              transition={{ duration: 1.4, times: [0, 0.5, 1], ease: 'easeInOut' }}
             >
-              <SportGlyph sport={primarySport} size={56} color="#FFFFFF" />
+              <SportGlyph sport={primarySport} size={58} color="#FFFFFF" />
             </motion.div>
           </motion.div>
         )}
 
-        {/* Beat 2: main.mp4 dark screen with top-left & bottom orange arcs + "Nice work!" */}
-        {introBeat === 2 && (
-          <motion.div
-            key="main-nice-work"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.45 }}
-            style={{
-              position: 'absolute',
-              inset: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              zIndex: 6,
-            }}
-          >
-            <svg
-              viewBox="0 0 400 760"
-              preserveAspectRatio="none"
-              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
-            >
-              <motion.path
-                d="M -20 190 Q 170 155 245 -20"
-                fill="none"
-                stroke="#FC4C02"
-                strokeWidth="36"
-                strokeLinecap="round"
-                initial={{ pathLength: 0 }}
-                animate={{ pathLength: 1 }}
-                transition={{ duration: 1.1, ease: [0.22, 1, 0.36, 1] }}
-              />
-              <motion.path
-                d="M 15 620 Q 200 735 385 620"
-                fill="none"
-                stroke="#FC4C02"
-                strokeWidth="36"
-                strokeLinecap="round"
-                initial={{ pathLength: 0 }}
-                animate={{ pathLength: 1 }}
-                transition={{ duration: 1.1, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
-              />
-            </svg>
+        <AnimatePresence mode="sync">
+          {introPhase === 2 && (
             <motion.div
-              initial={{ y: 14, scale: 0.85, opacity: 0 }}
-              animate={{ y: 0, scale: 1, opacity: 1 }}
-              transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-              style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}
+              key="phase-nice-work"
+              initial={{ opacity: 0, scale: 0.9, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 1.06, y: -14 }}
+              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+              style={{
+                position: 'relative',
+                zIndex: 6,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 12,
+              }}
             >
-              <SportGlyph sport={primarySport} size={34} color="#FFFFFF" />
-              <div className="font-display" style={{ fontSize: 38, fontWeight: 800, color: '#FFFFFF' }}>
+              <motion.div
+                initial={{ rotate: -14, scale: 0.8 }}
+                animate={{ rotate: 0, scale: 1 }}
+                transition={{ duration: 0.6, ease: 'easeOut' }}
+              >
+                <SportGlyph sport={primarySport} size={36} color="#FFFFFF" />
+              </motion.div>
+              <div className="font-display" style={{ fontSize: 40, fontWeight: 800, color: '#FFFFFF' }}>
                 Nice work!
               </div>
-              <div style={{ fontSize: 13.5, color: 'rgba(255,255,255,0.72)' }}>
+              <div style={{ fontSize: 13.5, color: 'rgba(255,255,255,0.75)' }}>
                 Rewinding your 2026 highlights…
               </div>
             </motion.div>
-          </motion.div>
-        )}
+          )}
 
-        {/* Beat 3: YEAR IN MOTION 2026 Reveal */}
-        {introBeat === 3 && (
-          <>
-            <SweepingOrangeRibbon variant="hook" strokeWidth={34} />
-            <div
-              style={{
-                position: 'absolute',
-                inset: 0,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                pointerEvents: 'none',
-              }}
-            >
-              <OrbitalRingsAccent mode="orbit" />
-            </div>
-
+          {introPhase === 3 && (
             <motion.div
-              key="beat3"
-              initial={reduceMotion ? false : { opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ type: 'spring', stiffness: 220, damping: 22 }}
+              key="phase-reveal"
+              initial={reduceMotion ? false : { opacity: 0, scale: 0.92, y: 18 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
               style={{
                 position: 'relative',
-                zIndex: 4,
+                zIndex: 6,
                 width: '100%',
                 display: 'flex',
                 flexDirection: 'column',
@@ -271,7 +306,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
                   fontSize: 12,
                   fontWeight: 700,
                   letterSpacing: '0.16em',
-                  color: 'rgba(255,255,255,0.74)',
+                  color: 'rgba(255,255,255,0.76)',
                   textTransform: 'uppercase',
                   marginBottom: 14,
                 }}
@@ -281,9 +316,9 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
 
               <div style={{ position: 'relative', width: '100%', padding: '24px 0' }}>
                 <motion.div
-                  initial={reduceMotion ? false : { scale: 0.78, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 0.92 }}
-                  transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+                  initial={reduceMotion ? false : { scale: 0.8, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 0.94 }}
+                  transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
                   className="font-display tabular-nums"
                   style={{
                     position: 'absolute',
@@ -337,20 +372,20 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
                   alignItems: 'center',
                   gap: 8,
                   fontSize: 12.5,
-                  color: 'rgba(255,255,255,0.78)',
+                  color: 'rgba(255,255,255,0.8)',
                 }}
               >
                 <YearInMotionMark size={24} />
                 <span>{recap.totalActivities} activities in 2026</span>
               </div>
             </motion.div>
-          </>
-        )}
+          )}
+        </AnimatePresence>
       </div>
     );
   }
 
-  // SLIDE 2: TOTALS
+  // SLIDE 2: TOTALS + DYNAMIC PUNCHLINE + RELATABLE COMPARISONS
   if (slideId === 'totals') {
     const dist = formatDistanceNumber(recap.totalDistanceMeters, unit);
     const numericDist = Number(dist.value.replace(/,/g, ''));
@@ -360,47 +395,29 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
     const hasTime = recap.totalMovingTimeSec > 0;
 
     return (
-      <div
-        style={{
-          position: 'relative',
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          gap: 14,
-          overflow: 'hidden',
-        }}
-      >
-        <SweepingOrangeRibbon variant="scurve" strokeWidth={24} opacity={0.25} />
-
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}>
         <motion.div
-          initial={reduceMotion ? false : { opacity: 0, y: 14 }}
+          initial={reduceMotion ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          style={{ position: 'relative', zIndex: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}
+          transition={{ duration: 0.45 }}
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}
         >
           <div>
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,0.72)' }}>
-              We know you don&apos;t do it for the bragging rights.
-            </div>
-            <h2 className="font-display" style={{ margin: '6px 0 0', fontSize: 32, fontWeight: 800, lineHeight: 1.02 }}>
-              Here&apos;s the <span style={{ color: '#FC4C02' }}>good stuff.</span>
-            </h2>
+            <Eyebrow>2026 By The Numbers</Eyebrow>
+            <SlideHeading>{recap.punchlines.totalsHeadline}</SlideHeading>
           </div>
           <OrbitalRingsAccent mode="burst" />
         </motion.div>
 
         <motion.div
-          initial={reduceMotion ? false : { opacity: 0, scale: 0.9 }}
+          initial={reduceMotion ? false : { opacity: 0, scale: 0.92 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ type: 'spring', stiffness: 240, damping: 22 }}
           style={{
-            position: 'relative',
-            zIndex: 2,
             borderRadius: 22,
-            background: '#131518',
+            background: 'rgba(19, 21, 24, 0.94)',
             border: '1.5px solid #FC4C02',
-            padding: '20px',
+            padding: '18px 20px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -410,13 +427,13 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
             <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.08em', color: '#FC4C02' }}>
               TOTAL ACTIVITIES IN 2026
             </div>
-            <div className="font-display tabular-nums" style={{ fontSize: 78, fontWeight: 800, lineHeight: 0.92, marginTop: 4 }}>
+            <div className="font-display tabular-nums" style={{ fontSize: 74, fontWeight: 800, lineHeight: 0.92, marginTop: 4 }}>
               <AnimatedNumber value={recap.totalActivities} />
             </div>
           </div>
           <motion.div
-            animate={reduceMotion ? undefined : { scale: [1, 1.08, 1] }}
-            transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+            animate={reduceMotion ? undefined : { scale: [1, 1.09, 1], rotate: [0, 5, 0] }}
+            transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
             style={{
               width: 50,
               height: 50,
@@ -431,7 +448,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
           </motion.div>
         </motion.div>
 
-        <div style={{ position: 'relative', zIndex: 2, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
           {hasDist && (
             <StatBlock
               label="TOTAL DISTANCE"
@@ -440,25 +457,25 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
                   <AnimatedNumber value={numericDist} decimals={distDecimals} /> {dist.unitLabel}
                 </>
               }
-              sub="covered in 2026"
-              delay={0.12}
+              sub={recap.comparisons.distanceText ?? 'covered in 2026'}
+              delay={0.1}
             />
           )}
           {hasTime && (
             <StatBlock
               label="MOVING TIME"
               value={formatDuration(recap.totalMovingTimeSec)}
-              sub="pure active effort"
-              delay={0.22}
+              sub={recap.comparisons.timeText ?? 'pure active effort'}
+              delay={0.2}
             />
           )}
           {hasElev && (
             <StatBlock
               label="ELEVATION GAIN"
               value={formatElevation(recap.totalElevationGainMeters, unit)}
-              sub="climbed upward"
+              sub={recap.comparisons.elevationText ?? 'climbed upward'}
               spanFull={!hasDist || !hasTime}
-              delay={0.32}
+              delay={0.3}
             />
           )}
         </div>
@@ -466,7 +483,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
     );
   }
 
-  // SLIDE 3: TOP SPORTS (Dark card + Yellow scalloped badges + slow yellow ticker)
+  // SLIDE 3: TOP SPORTS (3D flip-in medals + expanding sport bar + yellow ticker)
   if (slideId === 'sports') {
     const topSports = recap.sports.slice(0, 4);
     const punchline =
@@ -475,52 +492,37 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
         : `Locked in on ${recap.sports[0]?.type ?? 'moving'}.`;
 
     return (
-      <div
-        style={{
-          position: 'relative',
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          overflow: 'hidden',
-          paddingTop: 6,
-        }}
-      >
-        <SweepingOrangeRibbon variant="loop" strokeWidth={32} />
-
-        <div style={{ position: 'relative', zIndex: 3, fontSize: 12, fontWeight: 700, letterSpacing: '0.12em', color: 'rgba(255,255,255,0.82)' }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', alignItems: 'center', paddingTop: 6 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.12em', color: 'rgba(255,255,255,0.82)' }}>
           TOP SPORTS
         </div>
 
         <motion.div
-          initial={reduceMotion ? false : { opacity: 0, y: 26, scale: 0.94 }}
+          initial={reduceMotion ? false : { opacity: 0, y: 24, scale: 0.94 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ type: 'spring', stiffness: 240, damping: 22 }}
           style={{
-            position: 'relative',
-            zIndex: 3,
             width: '100%',
-            background: '#14171A',
+            background: 'rgba(20, 23, 26, 0.96)',
             border: '1px solid rgba(255,255,255,0.12)',
             borderRadius: 22,
             overflow: 'hidden',
             boxShadow: '0 24px 60px rgba(0,0,0,0.65)',
           }}
         >
-          <div style={{ padding: '22px 20px 18px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ padding: '20px 18px 16px', display: 'flex', flexDirection: 'column', gap: 15 }}>
             {topSports.map((sport, idx) => (
               <motion.div
                 key={sport.type}
-                initial={reduceMotion ? false : { opacity: 0, x: -20 }}
+                initial={reduceMotion ? false : { opacity: 0, x: -18 }}
                 animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.16 + idx * 0.12 }}
-                style={{ display: 'flex', alignItems: 'center', gap: 14 }}
+                transition={{ delay: 0.12 + idx * 0.12 }}
+                style={{ display: 'flex', alignItems: 'center', gap: 13 }}
               >
                 <motion.div
-                  initial={reduceMotion ? false : { rotate: -22, scale: 0.7 }}
-                  animate={{ rotate: 0, scale: 1 }}
-                  transition={{ type: 'spring', stiffness: 260, damping: 18, delay: 0.2 + idx * 0.12 }}
+                  initial={reduceMotion ? false : { rotateY: -90, scale: 0.7 }}
+                  animate={{ rotateY: 0, scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 220, damping: 18, delay: 0.18 + idx * 0.12 }}
                 >
                   <YellowScallopBadge sport={sport.type} size={46} />
                 </motion.div>
@@ -528,7 +530,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
                   <div style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.65)' }}>
                     #{idx + 1} {sport.type} • {sport.count} {sport.count === 1 ? 'session' : 'sessions'}
                   </div>
-                  <div className="font-display tabular-nums" style={{ fontSize: 28, fontWeight: 800, lineHeight: 1.05 }}>
+                  <div className="font-display tabular-nums" style={{ fontSize: 27, fontWeight: 800, lineHeight: 1.05 }}>
                     {sport.distanceMeters > 0
                       ? formatDistance(sport.distanceMeters, unit)
                       : formatDuration(sport.movingTimeSec)}
@@ -561,8 +563,8 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
         <motion.div
           initial={reduceMotion ? false : { opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5 }}
-          style={{ position: 'relative', zIndex: 3, fontSize: 15, fontWeight: 600, color: '#FFFFFF', paddingBottom: 6 }}
+          transition={{ delay: 0.45 }}
+          style={{ fontSize: 15, fontWeight: 600, color: '#FFFFFF', paddingBottom: 6 }}
         >
           {punchline}
         </motion.div>
@@ -570,22 +572,21 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
     );
   }
 
-  // SLIDE 4: PEAKS (Longest Activity & Biggest Climb)
+  // SLIDE 4: PEAKS (Split left/right reveal + Dynamic punchline)
   if (slideId === 'peaks') {
     return (
-      <div style={{ position: 'relative', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 14, overflow: 'hidden' }}>
-        <SweepingOrangeRibbon variant="scurve" strokeWidth={22} opacity={0.22} />
-        <div style={{ position: 'relative', zIndex: 2 }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 14 }}>
+        <div>
           <Eyebrow>Peak Efforts</Eyebrow>
-          <SlideHeading>Your biggest days.</SlideHeading>
+          <SlideHeading>{recap.punchlines.peaksHeadline}</SlideHeading>
         </div>
 
-        <div style={{ position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column', gap: 14, margin: 'auto 0' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, margin: 'auto 0' }}>
           {recap.longestActivity && (
             <motion.div
-              initial={reduceMotion ? false : { opacity: 0, y: 24, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ type: 'spring', stiffness: 240, damping: 22 }}
+              initial={reduceMotion ? false : { opacity: 0, x: -36 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ type: 'spring', stiffness: 230, damping: 22 }}
               style={{
                 borderRadius: 20,
                 background: 'linear-gradient(135deg, #FC4C02 0%, #D43B00 100%)',
@@ -614,12 +615,12 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
 
           {recap.biggestClimb && (
             <motion.div
-              initial={reduceMotion ? false : { opacity: 0, y: 24, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ type: 'spring', stiffness: 240, damping: 22, delay: 0.18 }}
+              initial={reduceMotion ? false : { opacity: 0, x: 36 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ type: 'spring', stiffness: 230, damping: 22, delay: 0.16 }}
               style={{
                 borderRadius: 20,
-                background: '#131518',
+                background: 'rgba(19, 21, 24, 0.94)',
                 border: '1px solid var(--border)',
                 padding: '20px',
               }}
@@ -649,7 +650,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
     );
   }
 
-  // SLIDE 5: MOST ACTIVE MONTH (Animated bar rise)
+  // SLIDE 5: MOST ACTIVE MONTH (Dynamic Punchline + Wave Bar Rise)
   if (slideId === 'months') {
     const maxCount = Math.max(1, ...recap.months.map((m) => m.count));
     const top = recap.topMonth;
@@ -657,14 +658,12 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
     return (
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 16 }}>
         <motion.div
-          initial={reduceMotion ? false : { opacity: 0, y: 14 }}
+          initial={reduceMotion ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45 }}
         >
           <Eyebrow>Most Active Month</Eyebrow>
-          <SlideHeading>
-            <span style={{ color: '#FC4C02' }}>{top?.label}</span> led the year.
-          </SlideHeading>
+          <SlideHeading>{recap.punchlines.monthsHeadline}</SlideHeading>
           {top && (
             <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--text-muted)' }}>
               {top.count} {top.count === 1 ? 'activity' : 'activities'}
@@ -675,7 +674,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
 
         <div
           style={{
-            background: '#131518',
+            background: 'rgba(19, 21, 24, 0.94)',
             border: '1px solid var(--border)',
             borderRadius: 20,
             padding: '20px 14px 16px',
@@ -722,7 +721,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
     );
   }
 
-  // SLIDE 6: WEEKLY CONSISTENCY
+  // SLIDE 6: WEEKLY CONSISTENCY (Pulse Halo + Staggered 52-Week Grid)
   if (slideId === 'streak') {
     const wc = recap.weeklyConsistency;
     const daily = recap.longestStreak;
@@ -750,11 +749,11 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
             boxShadow: '0 22px 55px rgba(252, 76, 2, 0.3)',
           }}
         >
-          <div style={{ padding: '22px 20px 18px', textAlign: 'center' }}>
+          <div style={{ padding: '22px 20px 18px', textAlign: 'center', position: 'relative' }}>
             <motion.div
               initial={reduceMotion ? false : { scale: 0.65, y: 12 }}
               animate={reduceMotion ? { scale: 1, y: 0 } : { scale: [0.65, 1.06, 1], y: 0 }}
-              transition={{ duration: 0.75, delay: 0.1 }}
+              transition={{ duration: 0.8, delay: 0.1 }}
               style={{ position: 'relative', width: 96, height: 106, margin: '0 auto 6px' }}
             >
               <svg viewBox="0 0 100 112" width="96" height="106" aria-hidden="true">
@@ -1000,11 +999,11 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
     );
   }
 
-  // SLIDE 8: PERSONAL HEATMAP / ROUTE ART
+  // SLIDE 8: PERSONAL HEATMAP WITH INTERACTIVE ROUTE LIGHTBOX
   if (slideId === 'routes') {
     const gridCols = recap.routes.length <= 2 ? 1 : recap.routes.length <= 6 ? 2 : 3;
     return (
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+      <div style={{ position: 'relative', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
         <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.12em', color: 'rgba(255,255,255,0.82)' }}>
           PERSONAL HEATMAP
         </div>
@@ -1012,7 +1011,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
         <div
           style={{
             width: '100%',
-            background: '#131518',
+            background: 'rgba(19, 21, 24, 0.96)',
             border: '1px solid rgba(255,255,255,0.12)',
             borderRadius: 20,
             overflow: 'hidden',
@@ -1026,16 +1025,22 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
               const startPt = route.normalized[0];
               const endPt = route.normalized[route.normalized.length - 1];
               return (
-                <div
+                <button
                   key={route.activityId}
+                  type="button"
+                  onClick={() => openRoute(route)}
+                  aria-label={`Inspect ${route.activityName}`}
                   style={{
                     background: '#0A0B0D',
-                    border: '1px solid rgba(255,255,255,0.07)',
+                    border: '1px solid rgba(255,255,255,0.09)',
                     borderRadius: 11,
                     padding: 5,
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 3,
+                    cursor: 'pointer',
+                    color: '#FFFFFF',
+                    textAlign: 'left',
                   }}
                 >
                   <svg
@@ -1077,7 +1082,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
                   <div style={{ fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {formatDistance(route.distanceMeters, unit)}
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -1091,15 +1096,124 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
         </div>
 
         <div style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center' }}>
-          {recap.isDemo
-            ? 'Sample synthetic GPS loops (Demo Mode).'
-            : 'Real GPS tracks from your 2026 ZIP — start & end trimmed for privacy.'}
+          Tap any route to inspect details.
         </div>
+
+        {/* Interactive Route Lightbox */}
+        <AnimatePresence>
+          {selectedRoute && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={closeRoute}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background: 'rgba(6, 6, 8, 0.88)',
+                backdropFilter: 'blur(8px)',
+                zIndex: 40,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 10,
+              }}
+            >
+              <motion.div
+                initial={reduceMotion ? false : { scale: 0.9, y: 14 }}
+                animate={{ scale: 1, y: 0 }}
+                exit={{ scale: 0.94, opacity: 0 }}
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  width: '100%',
+                  background: '#131518',
+                  border: '1px solid rgba(255,255,255,0.16)',
+                  borderRadius: 20,
+                  padding: 16,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                  <div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: '#FC4C02', letterSpacing: '0.08em' }}>
+                      {selectedRoute.activityType.toUpperCase()} • {formatShortDate(selectedRoute.timestampMs)}
+                    </div>
+                    <div className="font-display" style={{ fontSize: 22, fontWeight: 800, marginTop: 2 }}>
+                      {selectedRoute.activityName}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close route preview"
+                    onClick={closeRoute}
+                    style={{
+                      background: 'rgba(255,255,255,0.1)',
+                      border: 'none',
+                      color: '#FFFFFF',
+                      borderRadius: 99,
+                      width: 30,
+                      height: 30,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                <svg
+                  viewBox="0 0 100 100"
+                  style={{
+                    width: '100%',
+                    height: 200,
+                    background:
+                      'linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px), #0A0B0D',
+                    backgroundSize: '20px 20px',
+                    borderRadius: 14,
+                  }}
+                >
+                  <motion.path
+                    d={selectedRoute.normalized
+                      .map((p, i) => `${i === 0 ? 'M' : 'L'} ${(p.x * 100).toFixed(1)} ${(p.y * 100).toFixed(1)}`)
+                      .join(' ')}
+                    fill="none"
+                    stroke="#FC4C02"
+                    strokeWidth="3.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    initial={{ pathLength: 0 }}
+                    animate={{ pathLength: 1 }}
+                    transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+                  />
+                </svg>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <SummaryStatItem label="DISTANCE" value={formatDistance(selectedRoute.distanceMeters, unit)} />
+                  <SummaryStatItem label="MOVING TIME" value={formatDuration(selectedRoute.movingTimeSec)} />
+                  <SummaryStatItem label="PACE / SPEED" value={formatPaceOrSpeed(selectedRoute, unit)} />
+                  <SummaryStatItem
+                    label="ELEVATION"
+                    value={
+                      selectedRoute.elevationGainMeters > 0
+                        ? formatElevation(selectedRoute.elevationGainMeters, unit)
+                        : 'Flat'
+                    }
+                  />
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     );
   }
 
-  // SLIDE 9: FINAL POSTER (Matches user's attached photo layout + ONLY 'Download' button)
+  // SLIDE 9: PHOTO-MATCHED POSTER + THEME/UNIT SWITCHER + 'Download' BUTTON
   const heroRoute = recap.routes[0];
   const heroRoutePath = heroRoute
     ? heroRoute.normalized
@@ -1117,7 +1231,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
   };
 
   return (
-    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10 }}>
       <input
         ref={photoInputRef}
         type="file"
@@ -1131,7 +1245,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
 
       {/* Exact Photo-Matched Poster Card */}
       <motion.div
-        initial={reduceMotion ? false : { opacity: 0, scale: 0.94, y: 16 }}
+        initial={reduceMotion ? false : { opacity: 0, scale: 0.95, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 220, damping: 22 }}
         style={{
@@ -1144,20 +1258,19 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'space-between',
-          padding: '18px 20px 22px',
+          padding: '16px 18px 18px',
           boxShadow: '0 24px 64px rgba(0,0,0,0.75)',
         }}
       >
-        {/* Subtle topo contour rings behind left of center square */}
         <svg
           viewBox="0 0 220 220"
           aria-hidden="true"
           style={{
             position: 'absolute',
             left: -28,
-            top: 64,
-            width: 210,
-            height: 210,
+            top: 56,
+            width: 200,
+            height: 200,
             opacity: 0.24,
             pointerEvents: 'none',
             zIndex: 1,
@@ -1178,7 +1291,6 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
           ))}
         </svg>
 
-        {/* Thick #FC4C02 S-ribbon curving behind & around the center square (exact photo curve!) */}
         <svg
           viewBox="0 0 360 480"
           preserveAspectRatio="none"
@@ -1195,22 +1307,21 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
           <motion.path
             d="M 18 -10 C 12 115, 115 110, 225 115 C 325 120, 352 210, 295 275 C 240 335, 155 375, 125 320 C 102 278, 35 285, -18 295"
             fill="none"
-            stroke="#FC4C02"
+            stroke={activeTheme.ribbon}
             strokeWidth="42"
             strokeLinecap="round"
             initial={reduceMotion ? { pathLength: 1 } : { pathLength: 0 }}
             animate={{ pathLength: 1 }}
-            transition={{ duration: reduceMotion ? 0 : 2.1, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: reduceMotion ? 0 : 1.9, ease: [0.22, 1, 0.36, 1] }}
           />
         </svg>
 
-        {/* Top header: centered stacked YEAR IN MOTION + top-right tilted badge */}
         <div style={{ position: 'relative', zIndex: 4, display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>
           <div style={{ textAlign: 'center', paddingTop: 2 }}>
-            <div style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.88)' }}>
+            <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.16em', color: 'rgba(255,255,255,0.88)' }}>
               2026
             </div>
-            <div className="font-display" style={{ fontSize: 22, fontWeight: 800, lineHeight: 0.94, marginTop: 2 }}>
+            <div className="font-display" style={{ fontSize: 21, fontWeight: 800, lineHeight: 0.94, marginTop: 2 }}>
               YEAR IN
               <br />
               MOTION
@@ -1220,7 +1331,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
           <motion.div
             initial={reduceMotion ? false : { scale: 0.7, rotate: 18 }}
             animate={{ scale: 1, rotate: 8 }}
-            transition={{ type: 'spring', stiffness: 250, damping: 18, delay: 0.25 }}
+            transition={{ type: 'spring', stiffness: 250, damping: 18, delay: 0.2 }}
             style={{
               position: 'absolute',
               right: 0,
@@ -1229,21 +1340,21 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
               border: '2.5px solid #FFFFFF',
               boxShadow: '0 8px 20px rgba(0,0,0,0.45)',
               overflow: 'hidden',
+              background: activeTheme.accent,
             }}
           >
-            <YearInMotionMark size={40} />
+            <YearInMotionMark size={38} />
           </motion.div>
         </div>
 
-        {/* Center Square + Diagonal Dark Translucent Ticker across bottom of square */}
-        <div style={{ position: 'relative', zIndex: 5, margin: '12px auto 10px', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+        <div style={{ position: 'relative', zIndex: 5, margin: '8px auto 6px', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
           <div
             onClick={() => photoInputRef.current?.click()}
-            title="Tap to use a custom photo on your poster"
+            title="Tap to pick a photo"
             style={{
               position: 'relative',
-              width: 162,
-              height: 162,
+              width: 148,
+              height: 148,
               borderRadius: 20,
               overflow: 'hidden',
               background: '#191C22',
@@ -1267,32 +1378,29 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
                 style={{
                   width: '100%',
                   height: '100%',
-                  padding: 16,
+                  padding: 14,
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  background: 'radial-gradient(circle at 30% 20%, rgba(252,76,2,0.28), #14161B 75%)',
+                  background: `radial-gradient(circle at 30% 20%, ${activeTheme.accent}44, #14161B 75%)`,
                 }}
               >
                 {heroRoutePath ? (
-                  <svg viewBox="0 0 100 100" style={{ width: 96, height: 96 }}>
+                  <svg viewBox="0 0 100 100" style={{ width: 84, height: 84 }}>
                     <path
                       d={heroRoutePath}
                       fill="none"
-                      stroke="#FC4C02"
+                      stroke={activeTheme.accent}
                       strokeWidth="4.5"
                       strokeLinecap="round"
                       strokeLinejoin="round"
                     />
                   </svg>
                 ) : (
-                  <SportGlyph sport={primarySport} size={46} color="#FC4C02" />
+                  <SportGlyph sport={primarySport} size={42} color={activeTheme.accent} />
                 )}
-                <div
-                  className="font-display"
-                  style={{ fontSize: 14, fontWeight: 800, color: '#FFFFFF', marginTop: 4, textAlign: 'center' }}
-                >
+                <div className="font-display" style={{ fontSize: 13.5, fontWeight: 800, color: '#FFFFFF', marginTop: 4, textAlign: 'center' }}>
                   {recap.athleteName}
                 </div>
               </div>
@@ -1301,12 +1409,12 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
             <span
               style={{
                 position: 'absolute',
-                top: 8,
-                right: 8,
+                top: 7,
+                right: 7,
                 width: 24,
                 height: 24,
                 borderRadius: 999,
-                background: 'rgba(11,11,13,0.62)',
+                background: 'rgba(11,11,13,0.65)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -1316,19 +1424,17 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
             </span>
           </div>
 
-          {/* Dark translucent diagonal ticker right over the bottom edge of the square */}
-          <div style={{ width: '116%', marginTop: -16, zIndex: 6 }}>
+          <div style={{ width: '116%', marginTop: -14, zIndex: 6 }}>
             <ScrollingTicker
               label={primarySport.toUpperCase()}
-              bg="rgba(20, 4, 4, 0.82)"
-              color="#FC4C02"
+              bg={activeTheme.tickerBg}
+              color={activeTheme.accent}
               rotateDeg={-3}
-              icon={<SportGlyph sport={primarySport} size={13} color="#FC4C02" />}
+              icon={<SportGlyph sport={primarySport} size={13} color={activeTheme.accent} />}
             />
           </div>
         </div>
 
-        {/* Clean Spacious 2x2 Stats Grid (exact layout from photo) */}
         <div
           style={{
             position: 'relative',
@@ -1336,8 +1442,8 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
             display: 'grid',
             gridTemplateColumns: '1fr 1fr',
             columnGap: 18,
-            rowGap: 16,
-            paddingTop: 10,
+            rowGap: 12,
+            paddingTop: 6,
           }}
         >
           <SummaryStatItem label="TOTAL ACTIVITIES" value={String(recap.totalActivities)} />
@@ -1361,6 +1467,81 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
         </div>
       </motion.div>
 
+      {/* Sleek Theme Color Pills + KM/MI Toggle right above Download */}
+      <div
+        className="story-interactive"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+        }}
+      >
+        <div
+          role="group"
+          aria-label="Poster accent theme"
+          style={{ display: 'flex', alignItems: 'center', gap: 7 }}
+        >
+          {POSTER_THEMES.map((theme) => {
+            const active = theme.id === posterTheme;
+            return (
+              <button
+                key={theme.id}
+                type="button"
+                aria-label={`${theme.label} theme`}
+                aria-pressed={active}
+                onClick={() => setPosterTheme(theme.id)}
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: 999,
+                  background: theme.accent,
+                  border: active ? '2.5px solid #FFFFFF' : '2px solid rgba(255,255,255,0.2)',
+                  cursor: 'pointer',
+                  transform: active ? 'scale(1.1)' : 'scale(1)',
+                  transition: 'transform 0.15s ease',
+                }}
+              />
+            );
+          })}
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            background: '#15171B',
+            borderRadius: 999,
+            padding: 3,
+            border: '1px solid rgba(255,255,255,0.12)',
+          }}
+        >
+          {(['metric', 'imperial'] as MeasurementUnit[]).map((u) => (
+            <button
+              key={u}
+              type="button"
+              onClick={() => onUnitChange(u)}
+              style={{
+                border: 'none',
+                borderRadius: 999,
+                padding: '5px 11px',
+                fontSize: 11.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: unit === u ? activeTheme.accent : 'transparent',
+                color:
+                  unit === u
+                    ? posterTheme === 'volt' || posterTheme === 'mono'
+                      ? '#0B0B0D'
+                      : '#FFFFFF'
+                    : 'rgba(255,255,255,0.65)',
+              }}
+            >
+              {u === 'metric' ? 'KM' : 'MI'}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* ONLY ONE button labeled 'Download' */}
       <div className="story-interactive">
         <button
@@ -1370,7 +1551,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({ slideId, recap, unit }
           onClick={handleDownloadPng}
           style={{
             width: '100%',
-            padding: '15px 20px',
+            padding: '14px 20px',
             fontSize: 16,
             background: '#FFFFFF',
             color: '#0B0B0D',
@@ -1445,7 +1626,7 @@ function StatBlock({
       transition={{ duration: 0.45, delay }}
       style={{
         gridColumn: spanFull ? '1 / -1' : undefined,
-        background: '#131518',
+        background: 'rgba(19, 21, 24, 0.94)',
         border: '1px solid var(--border)',
         borderRadius: 18,
         padding: '15px',
@@ -1454,10 +1635,12 @@ function StatBlock({
       <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.08em', color: 'var(--text-muted)' }}>
         {label}
       </div>
-      <div className="font-display tabular-nums" style={{ fontSize: 32, fontWeight: 800, lineHeight: 1.05, marginTop: 6 }}>
+      <div className="font-display tabular-nums" style={{ fontSize: 30, fontWeight: 800, lineHeight: 1.05, marginTop: 6 }}>
         {value}
       </div>
-      <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>{sub}</div>
+      <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.72)', marginTop: 5, lineHeight: 1.3 }}>
+        {sub}
+      </div>
     </motion.div>
   );
 }
@@ -1468,7 +1651,7 @@ function SummaryStatItem({ label, value }: { label: string; value: string }) {
       <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.08em', color: 'rgba(255,255,255,0.62)' }}>
         {label}
       </div>
-      <div className="font-display tabular-nums" style={{ fontSize: 28, fontWeight: 800, lineHeight: 1.12, marginTop: 3 }}>
+      <div className="font-display tabular-nums" style={{ fontSize: 27, fontWeight: 800, lineHeight: 1.12, marginTop: 3 }}>
         {value}
       </div>
     </div>

@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { LoadedArchive, MeasurementUnit } from './types/strava';
 import { loadStravaZip } from './lib/zipLoader';
-import { createDemoArchive } from './lib/demoData';
 import { buildYearRecap } from './lib/recapEngine';
 import { UploadScreen } from './components/UploadScreen';
 import { StoryPlayer } from './components/StoryPlayer';
@@ -12,6 +11,7 @@ export const App: React.FC = () => {
   const [archive, setArchive] = useState<LoadedArchive | null>(null);
   const [athleteName, setAthleteName] = useState('');
   const [unit, setUnit] = useState<MeasurementUnit>('metric');
+  const [unitTouched, setUnitTouched] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
   const [progressText, setProgressText] = useState('');
@@ -38,8 +38,12 @@ export const App: React.FC = () => {
       }
 
       setArchive(loaded);
-      setAthleteName(loaded.profile.fullName || loaded.profile.firstName || 'Athlete');
-      setUnit(loaded.preferences.measurementPreference);
+      if (!athleteName.trim()) {
+        setAthleteName(loaded.profile.fullName || loaded.profile.firstName || 'Athlete');
+      }
+      if (!unitTouched) {
+        setUnit(loaded.preferences.measurementPreference);
+      }
     } catch (err) {
       setErrorMessage(
         err instanceof Error
@@ -49,14 +53,6 @@ export const App: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const handleTryDemo = () => {
-    setErrorMessage(null);
-    const demo = createDemoArchive();
-    setArchive(demo);
-    setAthleteName(demo.profile.fullName);
-    setUnit(demo.preferences.measurementPreference);
   };
 
   const recap = useMemo(() => {
@@ -76,6 +72,10 @@ export const App: React.FC = () => {
       <StoryPlayer
         recap={recap}
         unit={unit}
+        onUnitChange={(u) => {
+          setUnit(u);
+          setUnitTouched(true);
+        }}
         onClose={() => {
           setArchive(null);
           setErrorMessage(null);
@@ -90,8 +90,14 @@ export const App: React.FC = () => {
       progressText={progressText}
       progressRatio={progressRatio}
       errorMessage={errorMessage}
+      athleteName={athleteName}
+      unit={unit}
+      onAthleteNameChange={setAthleteName}
+      onUnitChange={(u) => {
+        setUnit(u);
+        setUnitTouched(true);
+      }}
       onFileSelected={handleFileSelected}
-      onTryDemo={handleTryDemo}
     />
   );
 };

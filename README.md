@@ -14,7 +14,7 @@ A private, browser-only yearly fitness recap story built for Strava account expo
 2. Scroll to **Download or Delete Your Account** and click **Get Started**.
 3. Click **Request Your Archive** (you do *not* need to delete your account).
 4. Wait for Strava's email with the archive download link, then download the `.zip` file.
-5. Open **Year in Motion**, drop the `.zip` onto the upload card (or click **Try demo** to preview with synthetic data).
+5. Open **Year in Motion**, optionally set your display name and units (`KM` / `MI`), and drop the `.zip` onto the upload card.
 
 ---
 

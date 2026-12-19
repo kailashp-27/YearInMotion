@@ -55,11 +55,16 @@ export interface NormalizedPoint {
   y: number;
 }
 
+export type PosterThemeId = 'orange' | 'volt' | 'ice' | 'mono';
+
 export interface ParsedRoute {
   activityId: string;
   activityName: string;
   activityType: string;
+  timestampMs: number;
   distanceMeters: number;
+  movingTimeSec: number;
+  elevationGainMeters: number;
   /** Privacy-trimmed GPS points */
   points: RoutePoint[];
   /** Aspect-preserved [0..1] normalized points for rendering */
@@ -171,6 +176,16 @@ export interface YearRecap {
   longestStreak: StreakResult | null;
   weeklyConsistency: WeeklyConsistencyResult;
   prevYearComparison: YearComparison | null;
+  comparisons: {
+    distanceText: string | null;
+    elevationText: string | null;
+    timeText: string | null;
+  };
+  punchlines: {
+    totalsHeadline: string;
+    peaksHeadline: string;
+    monthsHeadline: string;
+  };
   routes: ParsedRoute[];
   personality: PersonalityResult;
   visibleSlides: SlideId[];

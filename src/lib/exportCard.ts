@@ -1,5 +1,12 @@
-import { MeasurementUnit, YearRecap } from '../types/strava';
+import { MeasurementUnit, PosterThemeId, YearRecap } from '../types/strava';
 import { formatDistance, formatDuration, formatElevation } from './formatters';
+
+const THEME_MAP: Record<PosterThemeId, { accent: string; tickerBg: string }> = {
+  orange: { accent: '#FC4C02', tickerBg: 'rgba(20, 4, 4, 0.84)' },
+  volt: { accent: '#FFD200', tickerBg: 'rgba(18, 16, 4, 0.86)' },
+  ice: { accent: '#00C2E0', tickerBg: 'rgba(4, 18, 22, 0.86)' },
+  mono: { accent: '#E5E7EB', tickerBg: 'rgba(12, 12, 14, 0.88)' },
+};
 
 function roundRect(
   ctx: CanvasRenderingContext2D,
@@ -79,11 +86,14 @@ function drawSportMiniIcon(
  */
 export async function renderSummaryCardPng(
   recap: YearRecap,
-  unit: MeasurementUnit
+  unit: MeasurementUnit,
+  themeId: PosterThemeId = 'orange'
 ): Promise<Blob> {
   if (document.fonts?.ready) {
     await document.fonts.ready;
   }
+
+  const theme = THEME_MAP[themeId] ?? THEME_MAP.orange;
 
   const W = 1080;
   const H = 1920;
@@ -126,9 +136,9 @@ export async function renderSummaryCardPng(
   });
   ctx.restore();
 
-  // Thick #FC4C02 S-ribbon curving around center square (matching reference photo!)
+  // Thick themed S-ribbon curving around center square (matching reference photo!)
   ctx.save();
-  ctx.strokeStyle = '#FC4C02';
+  ctx.strokeStyle = theme.accent;
   ctx.lineWidth = 112;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -180,11 +190,11 @@ export async function renderSummaryCardPng(
   ctx.fillText('MOTION', W / 2, cardY + 230);
   ctx.textAlign = 'left';
 
-  // Top-right tilted orange emblem with white outline
+  // Top-right tilted themed emblem with white outline
   ctx.save();
   ctx.translate(cardX + cardW - 115, cardY + 128);
   ctx.rotate(0.14);
-  ctx.fillStyle = '#FC4C02';
+  ctx.fillStyle = theme.accent;
   roundRect(ctx, -56, -56, 112, 112, 26);
   ctx.fill();
   ctx.strokeStyle = '#FFFFFF';
@@ -236,7 +246,7 @@ export async function renderSummaryCardPng(
   } else {
     // Dark radial showcase with flagship route silhouette & athlete name
     const grad = ctx.createRadialGradient(sqX + 150, sqY + 120, 20, W / 2, sqY + sqSize / 2, 340);
-    grad.addColorStop(0, 'rgba(252, 76, 2, 0.34)');
+    grad.addColorStop(0, `${theme.accent}55`);
     grad.addColorStop(1, '#14161B');
     ctx.fillStyle = grad;
     ctx.fillRect(sqX, sqY, sqSize, sqSize);
@@ -245,7 +255,7 @@ export async function renderSummaryCardPng(
     if (heroRoute && heroRoute.normalized.length >= 2) {
       const pad = 74;
       const inner = sqSize - pad * 2;
-      ctx.strokeStyle = '#FC4C02';
+      ctx.strokeStyle = theme.accent;
       ctx.lineWidth = 10;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -278,15 +288,15 @@ export async function renderSummaryCardPng(
   ctx.save();
   ctx.translate(W / 2, sqY + sqSize - 10);
   ctx.rotate(-0.055);
-  ctx.fillStyle = 'rgba(20, 4, 4, 0.84)';
+  ctx.fillStyle = theme.tickerBg;
   ctx.fillRect(-W, -32, W * 2, 64);
-  ctx.fillStyle = '#FC4C02';
+  ctx.fillStyle = theme.accent;
   ctx.font = `800 32px ${tickerFont}`;
   let tx = -520;
   while (tx < 560) {
     ctx.fillText(sportLabel, tx, 11);
     const w = ctx.measureText(sportLabel).width;
-    drawSportMiniIcon(ctx, primarySport, tx + w + 32, 0, '#FC4C02');
+    drawSportMiniIcon(ctx, primarySport, tx + w + 32, 0, theme.accent);
     tx += w + 86;
   }
   ctx.restore();

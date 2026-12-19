@@ -138,5 +138,8 @@ describe('recapEngine', () => {
     expect(recap.visibleSlides).not.toContain('comparison');
     expect(recap.visibleSlides).not.toContain('personality');
     expect(recap.visibleSlides).toContain('summary');
+    expect(recap.comparisons.distanceText).toContain('5K');
+    expect(recap.comparisons.elevationText).toContain('200 m');
+    expect(recap.punchlines.totalsHeadline).toBeTruthy();
   });
 });

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { Upload, Sparkles, ShieldCheck, ChevronDown, AlertCircle, Zap } from 'lucide-react';
+import { Upload, ChevronDown, AlertCircle, Zap, User } from 'lucide-react';
+import { MeasurementUnit } from '../types/strava';
 import { SportGlyph, SweepingOrangeRibbon, YearInMotionLockup } from './BrandMotifs';
 
 interface UploadScreenProps {
@@ -7,8 +8,11 @@ interface UploadScreenProps {
   progressText: string;
   progressRatio: number;
   errorMessage: string | null;
+  athleteName: string;
+  unit: MeasurementUnit;
+  onAthleteNameChange: (name: string) => void;
+  onUnitChange: (unit: MeasurementUnit) => void;
   onFileSelected: (file: File) => void;
-  onTryDemo: () => void;
 }
 
 export const UploadScreen: React.FC<UploadScreenProps> = ({
@@ -16,8 +20,11 @@ export const UploadScreen: React.FC<UploadScreenProps> = ({
   progressText,
   progressRatio,
   errorMessage,
+  athleteName,
+  unit,
+  onAthleteNameChange,
+  onUnitChange,
   onFileSelected,
-  onTryDemo,
 }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -35,7 +42,7 @@ export const UploadScreen: React.FC<UploadScreenProps> = ({
           <SweepingOrangeRibbon variant="scurve" strokeWidth={46} opacity={0.92} />
           <div className="hero-banner-content">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-              <YearInMotionLockup inverted subtitle="2026 Wrapped • Browser-Only" />
+              <YearInMotionLockup inverted subtitle="2026 Wrapped" />
               <span
                 style={{
                   display: 'inline-flex',
@@ -78,11 +85,10 @@ export const UploadScreen: React.FC<UploadScreenProps> = ({
                 maxWidth: 380,
               }}
             >
-              Drop your Strava export ZIP to watch an animated 2026 recap with 2025 comparisons,
-              weekly consistency, real GPS traces, and a 1080×1920 poster.
+              Drop your Strava export ZIP to watch an animated 2026 recap with weekly
+              consistency, interactive GPS traces, and a 1080×1920 poster.
             </p>
 
-            {/* Small inline sport glyphs where relevant */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 16 }}>
               {['Run', 'Ride', 'Hike', 'Swim', 'WeightTraining'].map((sp) => (
                 <span
@@ -106,6 +112,93 @@ export const UploadScreen: React.FC<UploadScreenProps> = ({
         </section>
 
         <section className="card-panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* Quick-Edit Name & Units before dropping ZIP */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 10, alignItems: 'end' }}>
+            <div>
+              <label
+                htmlFor="upload-name-input"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.07em',
+                  color: 'var(--text-muted)',
+                  marginBottom: 6,
+                }}
+              >
+                <User size={12} /> Display Name
+              </label>
+              <input
+                id="upload-name-input"
+                type="text"
+                value={athleteName}
+                placeholder="Auto-read from profile.csv"
+                maxLength={32}
+                disabled={isLoading}
+                onChange={(e) => onAthleteNameChange(e.target.value)}
+                style={{
+                  width: '100%',
+                  background: 'var(--surface-2)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: '10px 12px',
+                  color: '#FFFFFF',
+                  fontSize: 14,
+                  fontWeight: 600,
+                  outline: 'none',
+                }}
+              />
+            </div>
+
+            <div>
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.07em',
+                  color: 'var(--text-muted)',
+                  marginBottom: 6,
+                }}
+              >
+                Units
+              </div>
+              <div
+                style={{
+                  display: 'flex',
+                  background: 'var(--surface-2)',
+                  borderRadius: 12,
+                  padding: 3,
+                  border: '1px solid var(--border)',
+                }}
+              >
+                {(['metric', 'imperial'] as MeasurementUnit[]).map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    disabled={isLoading}
+                    onClick={() => onUnitChange(u)}
+                    style={{
+                      border: 'none',
+                      borderRadius: 9,
+                      padding: '7px 12px',
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      background: unit === u ? '#FC4C02' : 'transparent',
+                      color: unit === u ? '#FFFFFF' : 'var(--text-muted)',
+                    }}
+                  >
+                    {u === 'metric' ? 'KM' : 'MI'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
           <input
             ref={inputRef}
             type="file"
@@ -215,57 +308,16 @@ export const UploadScreen: React.FC<UploadScreenProps> = ({
             </div>
           )}
 
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              flexWrap: 'wrap',
-            }}
+          <button
+            type="button"
+            className="btn-primary"
+            style={{ width: '100%' }}
+            disabled={isLoading}
+            onClick={() => inputRef.current?.click()}
           >
-            <button
-              type="button"
-              className="btn-secondary"
-              style={{ flex: '1 1 160px' }}
-              disabled={isLoading}
-              onClick={onTryDemo}
-            >
-              <Sparkles size={16} color="#FC4C02" />
-              Try demo
-            </button>
-
-            <button
-              type="button"
-              className="btn-primary"
-              style={{ flex: '1 1 160px' }}
-              disabled={isLoading}
-              onClick={() => inputRef.current?.click()}
-            >
-              <Upload size={16} />
-              Choose ZIP
-            </button>
-          </div>
-
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: 10,
-              background: 'rgba(255,255,255,0.03)',
-              borderRadius: 14,
-              padding: '11px 13px',
-              fontSize: 12.5,
-              color: 'var(--text-muted)',
-              lineHeight: 1.45,
-            }}
-          >
-            <ShieldCheck size={17} color="#FC4C02" style={{ flexShrink: 0, marginTop: 1 }} />
-            <span>
-              <strong style={{ color: '#fff' }}>100% browser-only.</strong> Nothing uploaded. Route
-              starts and ends are trimmed (~200 m) to hide home locations.
-            </span>
-          </div>
+            <Upload size={16} />
+            Choose ZIP
+          </button>
 
           <button
             type="button"

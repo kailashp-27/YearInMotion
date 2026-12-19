@@ -509,11 +509,81 @@ export function buildYearRecap(params: {
       activityId: act.id,
       activityName: act.name,
       activityType: act.type,
+      timestampMs: act.timestampMs,
       distanceMeters: act.distanceMeters,
+      movingTimeSec: act.movingTimeSec,
+      elevationGainMeters: act.elevationGainMeters,
       points: sampled,
       normalized: normalizeRoutePoints(sampled),
     });
   }
+
+  // Deterministic relatable comparisons (no NaN)
+  const marathons = totalDistanceMeters / 42_195;
+  const fiveKs = totalDistanceMeters / 5_000;
+  const distanceText =
+    totalDistanceMeters <= 0
+      ? null
+      : marathons >= 1
+      ? `That's ${marathons.toFixed(1)} marathons`
+      : fiveKs >= 1
+      ? `That's ${fiveKs.toFixed(1)} 5K runs end-to-end`
+      : `${Math.round(totalDistanceMeters).toLocaleString()} meters of pure effort`;
+
+  const everestPct = Math.round((totalElevationGainMeters / 8_848.86) * 100);
+  const elevationText =
+    totalElevationGainMeters <= 0
+      ? null
+      : everestPct >= 5
+      ? `You climbed ${everestPct}% of Mount Everest`
+      : `${Math.round(totalElevationGainMeters).toLocaleString()} m straight upward`;
+
+  const hours = totalMovingTimeSec / 3_600;
+  const flights = hours / 10.5;
+  const movies = totalMovingTimeSec / (2 * 3_600);
+  const timeText =
+    totalMovingTimeSec <= 0
+      ? null
+      : flights >= 1
+      ? `Enough hours to fly Chennai → London ${flights.toFixed(1)}×`
+      : movies >= 1.5
+      ? `Equal to ${Math.round(movies)} feature films in motion`
+      : `${Math.round(totalMovingTimeSec / 60)} pure minutes moving`;
+
+  // Dynamic data-driven punchlines
+  let weekendCount = 0;
+  for (const act of activities) {
+    if (act.localWeekday === 0 || act.localWeekday === 6) weekendCount++;
+  }
+  const avgDistKm = totalActivities > 0 ? totalDistanceMeters / 1000 / totalActivities : 0;
+  let totalsHeadline = 'Every session stacked up.';
+  if (totalActivities > 0 && weekendCount / totalActivities >= 0.55) {
+    totalsHeadline = 'Weekend warrior energy.';
+  } else if (avgDistKm >= 4.0 && avgDistKm <= 6.2) {
+    totalsHeadline = '5K specialist.';
+  } else if (avgDistKm >= 12) {
+    totalsHeadline = 'Built for the long haul.';
+  } else if (totalActivities >= 40) {
+    totalsHeadline = 'Relentless consistency.';
+  }
+
+  let peaksHeadline = 'Your standout efforts.';
+  if (biggestClimb && biggestClimb.elevationGainMeters >= 500) {
+    peaksHeadline = 'Built for big climbs.';
+  } else if (longestActivity && longestActivity.distanceMeters >= 15_000) {
+    peaksHeadline = 'Chasing the horizon.';
+  } else if (longestActivity && longestActivity.distanceMeters >= 8_000) {
+    peaksHeadline = 'Going the extra mile.';
+  }
+
+  const activeMonthsCount = months.filter((m) => m.count > 0).length;
+  const avgPerActiveMonth = activeMonthsCount > 0 ? totalActivities / activeMonthsCount : 0;
+  const ratio = topMonth && avgPerActiveMonth > 0 ? topMonth.count / avgPerActiveMonth : 1;
+  const monthsHeadline = !topMonth
+    ? 'Your monthly rhythm.'
+    : ratio >= 1.45
+    ? `${topMonth.label} was your peak — ${ratio.toFixed(1)}× your average month.`
+    : `${topMonth.label} led the calendar.`;
 
   const personality = pickAthletePersonality({
     activities,
@@ -558,6 +628,16 @@ export function buildYearRecap(params: {
     longestStreak,
     weeklyConsistency,
     prevYearComparison,
+    comparisons: {
+      distanceText,
+      elevationText,
+      timeText,
+    },
+    punchlines: {
+      totalsHeadline,
+      peaksHeadline,
+      monthsHeadline,
+    },
     routes,
     personality,
     visibleSlides,

@@ -1,55 +1,110 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
-import { MeasurementUnit, YearRecap } from '../types/strava';
+import { MeasurementUnit, SlideId, YearRecap } from '../types/strava';
 import { StorySlideContent } from './StorySlides';
 
 interface StoryPlayerProps {
   recap: YearRecap;
   unit: MeasurementUnit;
+  onUnitChange: (unit: MeasurementUnit) => void;
   onClose: () => void;
 }
 
 const SLIDE_DURATION_MS = 7800;
 
+/**
+ * Matching-topology Cubic Bezier paths so Framer Motion smoothly morphs
+ * one persistent #FC4C02 ribbon across slides like a continuous video.
+ */
+const RIBBON_CONFIG: Record<SlideId, { d: string; opacity: number }> = {
+  intro: {
+    d: 'M -30 220 C 90 210, 150 130, 175 65 C 200 0, 290 10, 355 120',
+    opacity: 0.92,
+  },
+  totals: {
+    d: 'M 430 10 C 310 120, 60 175, 85 380 C 110 585, 385 565, 435 760',
+    opacity: 0.28,
+  },
+  sports: {
+    d: 'M 410 35 C 260 -15, 70 130, 110 345 C 150 560, 405 555, 430 355',
+    opacity: 0.9,
+  },
+  peaks: {
+    d: 'M -35 120 C 110 40, 295 85, 395 260 C 460 390, 295 620, 40 735',
+    opacity: 0.26,
+  },
+  months: {
+    d: 'M 420 90 C 265 170, 95 230, 55 430 C 15 630, 230 680, 430 610',
+    opacity: 0.22,
+  },
+  streak: {
+    d: 'M -25 80 C 130 160, 260 220, 385 130 C 440 90, 410 520, 190 700',
+    opacity: 0.14,
+  },
+  habits: {
+    d: 'M 435 160 C 280 95, 115 215, 95 405 C 75 595, 305 645, 430 520',
+    opacity: 0.22,
+  },
+  routes: {
+    d: 'M -25 630 C 85 530, 175 430, 215 280 C 255 130, 360 95, 435 160',
+    opacity: 0.24,
+  },
+  summary: {
+    d: 'M 18 -10 C 12 115, 225 115, 295 275 C 352 405, 155 375, -18 295',
+    opacity: 0,
+  },
+};
+
 export const StoryPlayer: React.FC<StoryPlayerProps> = ({
   recap,
   unit,
+  onUnitChange,
   onClose,
 }) => {
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState(1);
+  const [isJump, setIsJump] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [isHolding, setIsHolding] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [progress, setProgress] = useState(0);
+
   const reduceMotion = useReducedMotion();
   const touchStartX = useRef<number | null>(null);
+  const holdTimerRef = useRef<number | null>(null);
+  const holdTriggeredRef = useRef(false);
 
   const slides = recap.visibleSlides;
   const total = slides.length;
   const currentSlide = slides[Math.min(index, Math.max(0, total - 1))];
   const isLastSlide = index >= total - 1;
+  const effectivePaused = paused || isHolding || lightboxOpen;
 
   const goNext = useCallback(() => {
+    setIsJump(false);
     setDirection(1);
     setProgress(0);
     setIndex((prev) => (prev < total - 1 ? prev + 1 : prev));
   }, [total]);
 
   const goPrev = useCallback(() => {
+    setIsJump(false);
     setDirection(-1);
     setProgress(0);
     setIndex((prev) => (prev > 0 ? prev - 1 : prev));
   }, []);
 
   const jumpTo = (target: number) => {
+    setIsJump(true);
     setDirection(target >= index ? 1 : -1);
     setProgress(0);
     setIndex(target);
   };
 
-  // Timed auto-advancing progress bar (pauses on final summary card or manual pause)
+  // Timed auto-advancing progress bar
   useEffect(() => {
-    if (paused || isLastSlide || reduceMotion) {
+    if (effectivePaused || isLastSlide || reduceMotion) {
       if (isLastSlide) setProgress(1);
       return;
     }
@@ -74,10 +129,14 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [index, paused, isLastSlide, reduceMotion, goNext]);
+  }, [index, effectivePaused, isLastSlide, reduceMotion, goNext]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (lightboxOpen) {
+        if (e.key === 'Escape') setLightboxOpen(false);
+        return;
+      }
       if (e.key === 'ArrowRight') {
         e.preventDefault();
         goNext();
@@ -94,9 +153,29 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [goNext, goPrev, onClose]);
+  }, [goNext, goPrev, onClose, lightboxOpen]);
+
+  const startHold = (target: EventTarget | null) => {
+    const el = target as HTMLElement | null;
+    if (el?.closest('button, a, input, [role="button"]')) return;
+    holdTriggeredRef.current = false;
+    if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTriggeredRef.current = true;
+      setIsHolding(true);
+    }, 180);
+  };
+
+  const endHold = () => {
+    if (holdTimerRef.current) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    setIsHolding(false);
+  };
 
   if (!currentSlide) return null;
+  const ribbon = RIBBON_CONFIG[currentSlide];
 
   return (
     <div
@@ -105,6 +184,10 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
         touchStartX.current = e.touches[0]?.clientX ?? null;
       }}
       onTouchEnd={(e) => {
+        if (holdTriggeredRef.current) {
+          touchStartX.current = null;
+          return;
+        }
         if (touchStartX.current === null) return;
         const dx = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
         touchStartX.current = null;
@@ -113,8 +196,46 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
       }}
     >
       <div className="story-frame">
-        {/* Progress bar */}
-        <div className="story-progress-bar" role="tablist" aria-label="Story progress">
+        {/* Persistent morphing #FC4C02 ribbon across slides */}
+        <svg
+          viewBox="0 0 400 760"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            pointerEvents: 'none',
+            zIndex: 1,
+          }}
+        >
+          <motion.path
+            fill="none"
+            stroke="#FC4C02"
+            strokeWidth={34}
+            strokeLinecap="round"
+            initial={false}
+            animate={{ d: ribbon.d, opacity: ribbon.opacity }}
+            transition={
+              reduceMotion
+                ? { duration: 0.05 }
+                : { duration: 1.25, ease: [0.22, 1, 0.36, 1] }
+            }
+          />
+        </svg>
+
+        {/* Progress bar (fades cleanly while holding to pause) */}
+        <div
+          className="story-progress-bar"
+          role="tablist"
+          aria-label="Story progress"
+          style={{
+            opacity: isHolding ? 0 : 1,
+            pointerEvents: isHolding ? 'none' : 'auto',
+            transition: 'opacity 0.2s ease',
+          }}
+        >
           {slides.map((id, idx) => {
             const fillPct =
               idx < index ? 100 : idx === index ? Math.round(progress * 100) : 0;
@@ -130,7 +251,7 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
                   className="story-progress-fill"
                   style={{
                     width: `${fillPct}%`,
-                    transition: idx === index ? 'none' : 'width 0.25s ease',
+                    transition: idx === index ? 'none' : 'width 0.2s ease',
                   }}
                 />
               </button>
@@ -138,8 +259,15 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
           })}
         </div>
 
-        {/* Top bar */}
-        <div className="story-topbar">
+        {/* Top bar (fades cleanly while holding to pause) */}
+        <div
+          className="story-topbar"
+          style={{
+            opacity: isHolding ? 0 : 1,
+            pointerEvents: isHolding ? 'none' : 'auto',
+            transition: 'opacity 0.2s ease',
+          }}
+        >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span
               className="font-display"
@@ -246,10 +374,19 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
           </div>
         </div>
 
-        {/* Slide stage (tap left 32% = prev, right 68% = next unless clicking a control) */}
+        {/* Slide stage: tap left 32% = prev, right 68% = next; hold to pause & hide chrome */}
         <div
           className="story-stage"
+          onPointerDown={(e) => startHold(e.target)}
+          onPointerUp={endHold}
+          onPointerCancel={endHold}
+          onPointerLeave={endHold}
           onClick={(e) => {
+            if (holdTriggeredRef.current) {
+              holdTriggeredRef.current = false;
+              return;
+            }
+            if (lightboxOpen) return;
             const target = e.target as HTMLElement | null;
             if (target?.closest('button, a, input, [role="button"]')) return;
             const rect = e.currentTarget.getBoundingClientRect();
@@ -264,22 +401,24 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
               initial={
                 reduceMotion
                   ? { opacity: 0 }
-                  : { opacity: 0, x: direction > 0 ? 44 : -44, scale: 0.96 }
+                  : isJump
+                  ? { opacity: 0, scale: 0.985 }
+                  : { opacity: 0, x: direction > 0 ? 40 : -40, scale: 0.97 }
               }
-              animate={
-                reduceMotion
-                  ? { opacity: 1 }
-                  : { opacity: 1, x: 0, scale: 1 }
-              }
+              animate={{ opacity: 1, x: 0, scale: 1 }}
               exit={
                 reduceMotion
                   ? { opacity: 0 }
-                  : { opacity: 0, x: direction > 0 ? -36 : 36, transition: { duration: 0.16, ease: 'easeIn' } }
+                  : isJump
+                  ? { opacity: 0, transition: { duration: 0.08 } }
+                  : { opacity: 0, x: direction > 0 ? -24 : 24, transition: { duration: 0.1 } }
               }
               transition={
                 reduceMotion
-                  ? { duration: 0.1 }
-                  : { duration: 0.34, ease: [0.22, 1, 0.36, 1] }
+                  ? { duration: 0.08 }
+                  : isJump
+                  ? { duration: 0.16, ease: 'easeOut' }
+                  : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
               }
               style={{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative' }}
             >
@@ -287,6 +426,9 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
                 slideId={currentSlide}
                 recap={recap}
                 unit={unit}
+                onUnitChange={onUnitChange}
+                lightboxOpen={lightboxOpen}
+                onLightboxChange={setLightboxOpen}
               />
             </motion.div>
           </AnimatePresence>
