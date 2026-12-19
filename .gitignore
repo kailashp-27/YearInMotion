@@ -1,0 +1,27 @@
+# Dependencies & build
+node_modules/
+dist/
+dist-ssr/
+*.local
+*.tsbuildinfo
+
+# Strava / personal export data (privacy guardrail)
+*.zip
+*.csv
+*.gpx
+*.tcx
+*.fit
+*.gz
+export_*/
+activities/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Editor & OS
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
