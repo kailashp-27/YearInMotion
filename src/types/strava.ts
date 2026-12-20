@@ -187,6 +187,10 @@ export interface YearRecap {
     monthsHeadline: string;
   };
   routes: ParsedRoute[];
+  combinedHeatmap: {
+    tracks: NormalizedPoint[][];
+    routeCount: number;
+  };
   personality: PersonalityResult;
   visibleSlides: SlideId[];
   isDemo: boolean;

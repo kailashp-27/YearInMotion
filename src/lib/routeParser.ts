@@ -341,3 +341,73 @@ export function normalizeRoutePoints(points: RoutePoint[], padding = 0.08): Norm
     y: offsetY + ((maxLat - p.lat) / maxSpan) * usable,
   }));
 }
+
+/**
+ * Filters routes to the athlete's primary geographic cluster (within ~50km of median centroid)
+ * and projects all of them into a single shared [0..1] x [0..1] coordinate frame
+ * so overlapping streets stack on top of each other like a Personal Heatmap.
+ */
+export function normalizeCombinedCityRoutes(
+  routeLists: RoutePoint[][],
+  padding = 0.08
+): { tracks: NormalizedPoint[][]; routeCount: number } {
+  const valid = routeLists.filter((pts) => pts.length >= 2);
+  if (valid.length === 0) return { tracks: [], routeCount: 0 };
+
+  const centroids = valid.map((pts) => {
+    let sumLat = 0;
+    let sumLon = 0;
+    for (const p of pts) {
+      sumLat += p.lat;
+      sumLon += p.lon;
+    }
+    return {
+      pts,
+      lat: sumLat / pts.length,
+      lon: sumLon / pts.length,
+    };
+  });
+
+  const sortedLats = centroids.map((c) => c.lat).sort((a, b) => a - b);
+  const sortedLons = centroids.map((c) => c.lon).sort((a, b) => a - b);
+  const medLat = sortedLats[Math.floor(sortedLats.length / 2)];
+  const medLon = sortedLons[Math.floor(sortedLons.length / 2)];
+
+  const cityRoutes = centroids
+    .filter((c) => Math.abs(c.lat - medLat) <= 0.45 && Math.abs(c.lon - medLon) <= 0.45)
+    .map((c) => c.pts);
+
+  const selected = cityRoutes.length > 0 ? cityRoutes : valid;
+
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLon = Infinity;
+  let maxLon = -Infinity;
+  for (const pts of selected) {
+    for (const p of pts) {
+      if (p.lat < minLat) minLat = p.lat;
+      if (p.lat > maxLat) maxLat = p.lat;
+      if (p.lon < minLon) minLon = p.lon;
+      if (p.lon > maxLon) maxLon = p.lon;
+    }
+  }
+
+  const midLatRad = (((minLat + maxLat) / 2) * Math.PI) / 180;
+  const cosLat = Math.max(0.1, Math.cos(midLatRad));
+  const spanX = (maxLon - minLon) * cosLat;
+  const spanY = maxLat - minLat;
+  const maxSpan = Math.max(spanX, spanY, 1e-6);
+
+  const usable = 1 - padding * 2;
+  const offsetX = padding + (usable - (spanX / maxSpan) * usable) / 2;
+  const offsetY = padding + (usable - (spanY / maxSpan) * usable) / 2;
+
+  const tracks = selected.map((pts) =>
+    pts.map((p) => ({
+      x: offsetX + (((p.lon - minLon) * cosLat) / maxSpan) * usable,
+      y: offsetY + ((maxLat - p.lat) / maxSpan) * usable,
+    }))
+  );
+
+  return { tracks, routeCount: selected.length };
+}

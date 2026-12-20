@@ -142,4 +142,32 @@ describe('recapEngine', () => {
     expect(recap.comparisons.elevationText).toContain('200 m');
     expect(recap.punchlines.totalsHeadline).toBeTruthy();
   });
+
+  it('builds a shared-bounds combined city heatmap from multiple routes', () => {
+    const r1 = Array.from({ length: 10 }, (_, i) => ({ lat: 13.0 + i * 0.001, lon: 80.2 }));
+    const r2 = Array.from({ length: 10 }, (_, i) => ({ lat: 13.002 + i * 0.001, lon: 80.203 }));
+    const distant = Array.from({ length: 10 }, (_, i) => ({ lat: 37.7 + i * 0.001, lon: -122.4 }));
+
+    const activities = [
+      makeActivity({ id: 'a1', localDateKey: '2026-04-01' }),
+      makeActivity({ id: 'a2', localDateKey: '2026-04-02' }),
+      makeActivity({ id: 'a3', localDateKey: '2026-04-03' }),
+    ];
+    const map = new Map<string, RoutePoint[]>([
+      ['a1', r1],
+      ['a2', r2],
+      ['a3', distant],
+    ]);
+
+    const recap = buildYearRecap({
+      year: 2026,
+      athleteName: 'Sam',
+      allActivities: activities,
+      routesByActivityId: map,
+    });
+
+    expect(recap.combinedHeatmap.routeCount).toBe(2); // distant city outlier filtered out
+    expect(recap.combinedHeatmap.tracks).toHaveLength(2);
+    expect(recap.combinedHeatmap.tracks.flat().every((p) => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1)).toBe(true);
+  });
 });

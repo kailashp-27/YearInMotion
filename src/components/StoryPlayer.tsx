@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, X } from 'lucide-react';
 import { MeasurementUnit, SlideId, YearRecap } from '../types/strava';
 import { StorySlideContent } from './StorySlides';
+import { SportGlyph } from './BrandMotifs';
 
 interface StoryPlayerProps {
   recap: YearRecap;
@@ -19,8 +20,8 @@ const SLIDE_DURATION_MS = 7800;
  */
 const RIBBON_CONFIG: Record<SlideId, { d: string; opacity: number }> = {
   intro: {
-    d: 'M -30 220 C 90 210, 150 130, 175 65 C 200 0, 290 10, 355 120',
-    opacity: 0.92,
+    d: 'M -35 170 C 95 160, 155 80, 195 5 C 235 -70, 325 45, 435 110',
+    opacity: 0.85,
   },
   totals: {
     d: 'M 430 10 C 310 120, 60 175, 85 380 C 110 585, 385 565, 435 760',
@@ -62,15 +63,36 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
   onUnitChange,
   onClose,
 }) => {
+  const reduceMotion = useReducedMotion();
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState(1);
   const [isJump, setIsJump] = useState(false);
   const [paused, setPaused] = useState(false);
   const [isHolding, setIsHolding] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [showOpeningWipe, setShowOpeningWipe] = useState(() => !reduceMotion);
+  const [wipeEpoch, setWipeEpoch] = useState(0);
   const [progress, setProgress] = useState(0);
 
-  const reduceMotion = useReducedMotion();
+  useEffect(() => {
+    if (reduceMotion) {
+      setShowOpeningWipe(false);
+      return;
+    }
+    setShowOpeningWipe(true);
+    const timer = window.setTimeout(() => setShowOpeningWipe(false), 1550);
+    return () => window.clearTimeout(timer);
+  }, [reduceMotion, wipeEpoch]);
+
+  const replayStory = useCallback(() => {
+    setIsJump(true);
+    setDirection(-1);
+    setPaused(false);
+    setProgress(0);
+    setIndex(0);
+    setWipeEpoch((e) => e + 1);
+  }, []);
+
   const touchStartX = useRef<number | null>(null);
   const holdTimerRef = useRef<number | null>(null);
   const holdTriggeredRef = useRef(false);
@@ -196,6 +218,70 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
       }}
     >
       <div className="story-frame">
+        {/* Subtle atmospheric topo contour lines behind all slides */}
+        <svg
+          viewBox="0 0 400 760"
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            opacity: 0.075,
+            pointerEvents: 'none',
+            zIndex: 0,
+          }}
+        >
+          {[90, 135, 180, 225, 270].map((rx, idx) => (
+            <ellipse
+              key={rx}
+              cx="65"
+              cy="610"
+              rx={rx}
+              ry={rx * 0.58}
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth="1"
+              transform={`rotate(${-24 + idx * 3} 65 610)`}
+            />
+          ))}
+        </svg>
+
+        {/* Full-frame main.mp4 curved liquid #FC4C02 opening wave */}
+        <AnimatePresence>
+          {showOpeningWipe && !reduceMotion && (
+            <motion.div
+              key="opening-wipe"
+              initial={{ y: '100%' }}
+              animate={{ y: ['100%', '0%', '-112%'] }}
+              transition={{
+                duration: 1.48,
+                times: [0, 0.44, 1],
+                ease: [0.65, 0, 0.35, 1],
+              }}
+              style={{
+                position: 'absolute',
+                inset: '-14% -8%',
+                background: '#FC4C02',
+                borderRadius: '44% 44% 44% 44% / 14% 14% 14% 14%',
+                zIndex: 45,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                pointerEvents: 'none',
+              }}
+            >
+              <motion.div
+                initial={{ scale: 0.72, opacity: 0 }}
+                animate={{ scale: [0.72, 1.12, 0.92], opacity: [0, 1, 0] }}
+                transition={{ duration: 1.38, times: [0, 0.48, 1], ease: 'easeInOut' }}
+              >
+                <SportGlyph sport={recap.sports[0]?.type ?? 'Run'} size={58} color="#FFFFFF" />
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* Persistent morphing #FC4C02 ribbon across slides */}
         <svg
           viewBox="0 0 400 760"
@@ -352,6 +438,28 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
             >
               <ChevronRight size={17} />
             </button>
+            {isLastSlide && (
+              <button
+                type="button"
+                aria-label="Replay from start"
+                title="Replay from Slide 1"
+                onClick={replayStory}
+                style={{
+                  background: 'rgba(255,255,255,0.1)',
+                  border: 'none',
+                  color: '#FFFFFF',
+                  borderRadius: 99,
+                  width: 30,
+                  height: 30,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <RotateCcw size={14} />
+              </button>
+            )}
             <button
               type="button"
               aria-label="Close 2026 Wrapped"

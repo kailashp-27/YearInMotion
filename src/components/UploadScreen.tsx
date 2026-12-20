@@ -39,7 +39,35 @@ export const UploadScreen: React.FC<UploadScreenProps> = ({
     <main className="app-shell">
       <div className="app-container">
         <section className="hero-banner">
-          <SweepingOrangeRibbon variant="scurve" strokeWidth={46} opacity={0.92} />
+          <svg
+            viewBox="0 0 320 220"
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              left: -40,
+              bottom: -55,
+              width: 240,
+              height: 180,
+              opacity: 0.14,
+              pointerEvents: 'none',
+              zIndex: 1,
+            }}
+          >
+            {[46, 68, 90, 112, 134].map((rx, idx) => (
+              <ellipse
+                key={rx}
+                cx="150"
+                cy="115"
+                rx={rx}
+                ry={rx * 0.56}
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="1"
+                transform={`rotate(${-18 + idx * 4} 150 115)`}
+              />
+            ))}
+          </svg>
+          <SweepingOrangeRibbon variant="scurve" strokeWidth={42} opacity={0.9} />
           <div className="hero-banner-content">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
               <YearInMotionLockup inverted subtitle="2026 Wrapped" />

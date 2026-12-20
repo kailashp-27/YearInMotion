@@ -121,22 +121,21 @@ export const StorySlideContent: React.FC<SlideProps> = ({
   const [customPhoto, setCustomPhoto] = useState<string | undefined>(undefined);
   const [posterTheme, setPosterTheme] = useState<PosterThemeId>('orange');
   const [selectedRoute, setSelectedRoute] = useState<ParsedRoute | null>(null);
+  const [heatmapMode, setHeatmapMode] = useState<'grid' | 'combined'>('grid');
   const photoInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Smooth overlapping 3-phase Slide 1 intro timeline
-  const [introPhase, setIntroPhase] = useState<1 | 2 | 3>(reduceMotion ? 3 : 1);
+  // Smooth overlapping 2-phase Slide 1 intro timeline (pairs with full-frame StoryPlayer wave)
+  // Phase 1 (0-2.55s): "Nice work!" + "Rewinding your 2026 highlights…" revealed cleanly as orange wave clears
+  // Phase 2 (2.55s+): Cross-morphs smoothly into "26 / YEAR IN MOTION" + tilted ticker
+  const [introPhase, setIntroPhase] = useState<1 | 2>(reduceMotion ? 2 : 1);
   useEffect(() => {
     if (slideId !== 'intro' || reduceMotion) {
-      setIntroPhase(3);
+      setIntroPhase(2);
       return;
     }
     setIntroPhase(1);
-    const t1 = window.setTimeout(() => setIntroPhase(2), 1150);
-    const t2 = window.setTimeout(() => setIntroPhase(3), 2650);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
+    const t = window.setTimeout(() => setIntroPhase(2), 2550);
+    return () => window.clearTimeout(t);
   }, [slideId, reduceMotion]);
 
   useEffect(() => {
@@ -191,22 +190,19 @@ export const StorySlideContent: React.FC<SlideProps> = ({
     }
   };
 
-  // SLIDE 1: BUTTERY SMOOTH main.mp4 SWIPE -> "Nice work!" -> "26 / YEAR IN MOTION"
+  // SLIDE 1: SEAMLESS OPEN CANVAS -> "Nice work!" -> "26 / YEAR IN MOTION"
   if (slideId === 'intro') {
     return (
       <div
         style={{
           position: 'relative',
           flex: 1,
-          borderRadius: 24,
-          background: 'rgba(6, 6, 7, 0.55)',
-          overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
           textAlign: 'center',
-          padding: '24px 20px',
+          padding: '12px 6px',
         }}
       >
         <div
@@ -222,44 +218,17 @@ export const StorySlideContent: React.FC<SlideProps> = ({
           <OrbitalRingsAccent mode="orbit" />
         </div>
 
-        {/* Continuous smooth orange curtain sweep across Phase 1 -> Phase 2 */}
-        {!reduceMotion && (
-          <motion.div
-            initial={{ x: '-105%', borderRadius: '0 40% 40% 0' }}
-            animate={{ x: ['-105%', '0%', '105%'] }}
-            transition={{
-              duration: 1.5,
-              times: [0, 0.45, 1],
-              ease: [0.65, 0, 0.35, 1],
-            }}
-            style={{
-              position: 'absolute',
-              inset: -12,
-              background: '#FC4C02',
-              zIndex: 10,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              pointerEvents: 'none',
-            }}
-          >
-            <motion.div
-              initial={{ scale: 0.7, opacity: 0 }}
-              animate={{ scale: [0.7, 1.15, 0.9], opacity: [0, 1, 0] }}
-              transition={{ duration: 1.4, times: [0, 0.5, 1], ease: 'easeInOut' }}
-            >
-              <SportGlyph sport={primarySport} size={58} color="#FFFFFF" />
-            </motion.div>
-          </motion.div>
-        )}
-
-        <AnimatePresence mode="sync">
-          {introPhase === 2 && (
+        <AnimatePresence mode="wait">
+          {introPhase === 1 && (
             <motion.div
               key="phase-nice-work"
-              initial={{ opacity: 0, scale: 0.9, y: 12 }}
+              initial={reduceMotion ? false : { opacity: 0, scale: 0.88, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 1.06, y: -14 }}
+              exit={
+                reduceMotion
+                  ? { opacity: 0 }
+                  : { opacity: 0, scale: 0.35, transition: { duration: 0.32, ease: [0.4, 0, 1, 1] } }
+              }
               transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
               style={{
                 position: 'relative',
@@ -271,27 +240,31 @@ export const StorySlideContent: React.FC<SlideProps> = ({
               }}
             >
               <motion.div
-                initial={{ rotate: -14, scale: 0.8 }}
-                animate={{ rotate: 0, scale: 1 }}
-                transition={{ duration: 0.6, ease: 'easeOut' }}
+                initial={reduceMotion ? false : { scale: 0.85, rotate: -10 }}
+                animate={{ scale: 1, rotate: 0 }}
+                transition={{ duration: 0.6, delay: 0.55, ease: 'easeOut' }}
               >
                 <SportGlyph sport={primarySport} size={36} color="#FFFFFF" />
               </motion.div>
-              <div className="font-display" style={{ fontSize: 40, fontWeight: 800, color: '#FFFFFF' }}>
+              <div className="font-display" style={{ fontSize: 42, fontWeight: 800, color: '#FFFFFF' }}>
                 Nice work!
               </div>
-              <div style={{ fontSize: 13.5, color: 'rgba(255,255,255,0.75)' }}>
+              <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.74)' }}>
                 Rewinding your 2026 highlights…
               </div>
             </motion.div>
           )}
 
-          {introPhase === 3 && (
+          {introPhase === 2 && (
             <motion.div
               key="phase-reveal"
-              initial={reduceMotion ? false : { opacity: 0, scale: 0.92, y: 18 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+              initial={reduceMotion ? false : { opacity: 0, scale: 0.14 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={
+                reduceMotion
+                  ? { duration: 0.1 }
+                  : { type: 'spring', stiffness: 135, damping: 17, mass: 0.95 }
+              }
               style={{
                 position: 'relative',
                 zIndex: 6,
@@ -299,9 +272,13 @@ export const StorySlideContent: React.FC<SlideProps> = ({
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
+                transformOrigin: 'center center',
               }}
             >
-              <div
+              <motion.div
+                initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, delay: 0.25 }}
                 style={{
                   fontSize: 12,
                   fontWeight: 700,
@@ -312,13 +289,13 @@ export const StorySlideContent: React.FC<SlideProps> = ({
                 }}
               >
                 WELCOME {recap.athleteName.toUpperCase()}
-              </div>
+              </motion.div>
 
               <div style={{ position: 'relative', width: '100%', padding: '24px 0' }}>
                 <motion.div
-                  initial={reduceMotion ? false : { scale: 0.8, opacity: 0 }}
+                  initial={reduceMotion ? false : { scale: 0.25, opacity: 0 }}
                   animate={{ scale: 1, opacity: 0.94 }}
-                  transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+                  transition={{ type: 'spring', stiffness: 145, damping: 16, delay: 0.06 }}
                   className="font-display tabular-nums"
                   style={{
                     position: 'absolute',
@@ -326,7 +303,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    fontSize: 130,
+                    fontSize: 132,
                     fontWeight: 800,
                     color: '#FC4C02',
                     lineHeight: 0.85,
@@ -336,26 +313,36 @@ export const StorySlideContent: React.FC<SlideProps> = ({
                   26
                 </motion.div>
 
-                <div style={{ position: 'relative', zIndex: 2 }}>
+                <motion.div
+                  initial={reduceMotion ? false : { scale: 0.2, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ type: 'spring', stiffness: 160, damping: 17, delay: 0.12 }}
+                  style={{ position: 'relative', zIndex: 2 }}
+                >
                   <div
                     className="font-display"
                     style={{
-                      fontSize: 40,
+                      fontSize: 42,
                       fontWeight: 800,
                       lineHeight: 0.95,
                       letterSpacing: '-0.02em',
                       color: '#FFFFFF',
-                      textShadow: '0 6px 24px rgba(0,0,0,0.65)',
+                      textShadow: '0 6px 24px rgba(0,0,0,0.7)',
                     }}
                   >
                     YEAR IN
                     <br />
                     MOTION
                   </div>
-                </div>
+                </motion.div>
               </div>
 
-              <div style={{ marginTop: 14, width: '100%' }}>
+              <motion.div
+                initial={reduceMotion ? false : { opacity: 0, scaleX: 0.2 }}
+                animate={{ opacity: 1, scaleX: 1 }}
+                transition={{ duration: 0.55, delay: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                style={{ marginTop: 14, width: '100%', transformOrigin: 'center center' }}
+              >
                 <ScrollingTicker
                   label="2026 WRAPPED"
                   bg="#FC4C02"
@@ -363,9 +350,12 @@ export const StorySlideContent: React.FC<SlideProps> = ({
                   rotateDeg={-6}
                   icon={<SportGlyph sport={primarySport} size={13} color="#FFFFFF" />}
                 />
-              </div>
+              </motion.div>
 
-              <div
+              <motion.div
+                initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45, delay: 0.42 }}
                 style={{
                   marginTop: 28,
                   display: 'inline-flex',
@@ -377,7 +367,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({
               >
                 <YearInMotionMark size={24} />
                 <span>{recap.totalActivities} activities in 2026</span>
-              </div>
+              </motion.div>
             </motion.div>
           )}
         </AnimatePresence>
@@ -999,13 +989,51 @@ export const StorySlideContent: React.FC<SlideProps> = ({
     );
   }
 
-  // SLIDE 8: PERSONAL HEATMAP WITH INTERACTIVE ROUTE LIGHTBOX
+  // SLIDE 8: PERSONAL HEATMAP (GRID + COMBINED CITY OVERLAY + INTERACTIVE ROUTE LIGHTBOX)
   if (slideId === 'routes') {
     const gridCols = recap.routes.length <= 2 ? 1 : recap.routes.length <= 6 ? 2 : 3;
+    const hasCombined = recap.combinedHeatmap.tracks.length > 0;
     return (
       <div style={{ position: 'relative', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-        <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.12em', color: 'rgba(255,255,255,0.82)' }}>
-          PERSONAL HEATMAP
+        <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.12em', color: 'rgba(255,255,255,0.82)' }}>
+            PERSONAL HEATMAP
+          </div>
+
+          {hasCombined && (
+            <div
+              role="group"
+              aria-label="Heatmap view mode"
+              style={{
+                display: 'inline-flex',
+                background: '#14161B',
+                border: '1px solid rgba(255,255,255,0.12)',
+                borderRadius: 999,
+                padding: 3,
+              }}
+            >
+              {(['grid', 'combined'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setHeatmapMode(mode)}
+                  style={{
+                    border: 'none',
+                    borderRadius: 999,
+                    padding: '4px 10px',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    background: heatmapMode === mode ? '#FC4C02' : 'transparent',
+                    color: heatmapMode === mode ? '#FFFFFF' : 'rgba(255,255,255,0.65)',
+                    transition: 'background-color 0.15s ease',
+                  }}
+                >
+                  {mode === 'grid' ? 'Grid' : 'Combined Map'}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div
@@ -1017,75 +1045,135 @@ export const StorySlideContent: React.FC<SlideProps> = ({
             overflow: 'hidden',
           }}
         >
-          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${gridCols}, 1fr)`, gap: 6, padding: 10 }}>
-            {recap.routes.slice(0, 9).map((route, idx) => {
-              const pathD = route.normalized
-                .map((p, i) => `${i === 0 ? 'M' : 'L'} ${(p.x * 100).toFixed(1)} ${(p.y * 100).toFixed(1)}`)
-                .join(' ');
-              const startPt = route.normalized[0];
-              const endPt = route.normalized[route.normalized.length - 1];
-              return (
-                <button
-                  key={route.activityId}
-                  type="button"
-                  onClick={() => openRoute(route)}
-                  aria-label={`Inspect ${route.activityName}`}
-                  style={{
-                    background: '#0A0B0D',
-                    border: '1px solid rgba(255,255,255,0.09)',
-                    borderRadius: 11,
-                    padding: 5,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 3,
-                    cursor: 'pointer',
-                    color: '#FFFFFF',
-                    textAlign: 'left',
-                  }}
-                >
-                  <svg
-                    viewBox="0 0 100 100"
+          {heatmapMode === 'combined' && hasCombined ? (
+            <div style={{ padding: 10 }}>
+              <svg
+                viewBox="0 0 100 100"
+                style={{
+                  width: '100%',
+                  height: 310,
+                  background:
+                    'radial-gradient(circle at 50% 50%, rgba(252,76,2,0.09), transparent 70%), linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px), #07080A',
+                  backgroundSize: 'auto, 16px 16px, 16px 16px, auto',
+                  borderRadius: 14,
+                }}
+              >
+                <g style={{ mixBlendMode: 'screen' }}>
+                  {recap.combinedHeatmap.tracks.map((track, idx) => {
+                    const pathD = track
+                      .map((p, i) => `${i === 0 ? 'M' : 'L'} ${(p.x * 100).toFixed(2)} ${(p.y * 100).toFixed(2)}`)
+                      .join(' ');
+                    return (
+                      <g key={idx}>
+                        {/* Outer additive heat halo */}
+                        <motion.path
+                          d={pathD}
+                          fill="none"
+                          stroke="rgba(252, 76, 2, 0.28)"
+                          strokeWidth="3.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          initial={reduceMotion ? { pathLength: 1 } : { pathLength: 0 }}
+                          animate={{ pathLength: 1 }}
+                          transition={{
+                            duration: reduceMotion ? 0 : 1.1,
+                            delay: Math.min(0.6, idx * 0.03),
+                            ease: [0.22, 1, 0.36, 1],
+                          }}
+                        />
+                        {/* Inner bright core that glows hotter on repeated streets */}
+                        <motion.path
+                          d={pathD}
+                          fill="none"
+                          stroke="rgba(255, 165, 92, 0.58)"
+                          strokeWidth="1.25"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          initial={reduceMotion ? { pathLength: 1 } : { pathLength: 0 }}
+                          animate={{ pathLength: 1 }}
+                          transition={{
+                            duration: reduceMotion ? 0 : 1.1,
+                            delay: Math.min(0.6, idx * 0.03),
+                            ease: [0.22, 1, 0.36, 1],
+                          }}
+                        />
+                      </g>
+                    );
+                  })}
+                </g>
+              </svg>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: `repeat(${gridCols}, 1fr)`, gap: 6, padding: 10 }}>
+              {recap.routes.slice(0, 9).map((route, idx) => {
+                const pathD = route.normalized
+                  .map((p, i) => `${i === 0 ? 'M' : 'L'} ${(p.x * 100).toFixed(1)} ${(p.y * 100).toFixed(1)}`)
+                  .join(' ');
+                const startPt = route.normalized[0];
+                const endPt = route.normalized[route.normalized.length - 1];
+                return (
+                  <button
+                    key={route.activityId}
+                    type="button"
+                    onClick={() => openRoute(route)}
+                    aria-label={`Inspect ${route.activityName}`}
                     style={{
-                      width: '100%',
-                      aspectRatio: '1.2 / 1',
-                      background:
-                        'linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)',
-                      backgroundSize: '20px 20px',
-                      borderRadius: 6,
+                      background: '#0A0B0D',
+                      border: '1px solid rgba(255,255,255,0.09)',
+                      borderRadius: 11,
+                      padding: 5,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 3,
+                      cursor: 'pointer',
+                      color: '#FFFFFF',
+                      textAlign: 'left',
                     }}
                   >
-                    <motion.path
-                      d={pathD}
-                      fill="none"
-                      stroke="#FC4C02"
-                      strokeWidth="3.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      initial={reduceMotion ? { pathLength: 1 } : { pathLength: 0 }}
-                      animate={{ pathLength: 1 }}
-                      transition={{ duration: reduceMotion ? 0 : 1.15, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
-                    />
-                    {startPt && <circle cx={startPt.x * 100} cy={startPt.y * 100} r="2.6" fill="#FFFFFF" />}
-                    {endPt && (
-                      <motion.circle
-                        cx={endPt.x * 100}
-                        cy={endPt.y * 100}
-                        r={2.9}
-                        fill="#FFD200"
-                        style={{ transformOrigin: 'center', transformBox: 'fill-box' }}
-                        initial={{ scale: 1 }}
-                        animate={reduceMotion ? undefined : { scale: [1, 1.45, 1] }}
-                        transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+                    <svg
+                      viewBox="0 0 100 100"
+                      style={{
+                        width: '100%',
+                        aspectRatio: '1.2 / 1',
+                        background:
+                          'linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)',
+                        backgroundSize: '20px 20px',
+                        borderRadius: 6,
+                      }}
+                    >
+                      <motion.path
+                        d={pathD}
+                        fill="none"
+                        stroke="#FC4C02"
+                        strokeWidth="3.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        initial={reduceMotion ? { pathLength: 1 } : { pathLength: 0 }}
+                        animate={{ pathLength: 1 }}
+                        transition={{ duration: reduceMotion ? 0 : 1.15, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
                       />
-                    )}
-                  </svg>
-                  <div style={{ fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {formatDistance(route.distanceMeters, unit)}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                      {startPt && <circle cx={startPt.x * 100} cy={startPt.y * 100} r="2.6" fill="#FFFFFF" />}
+                      {endPt && (
+                        <motion.circle
+                          cx={endPt.x * 100}
+                          cy={endPt.y * 100}
+                          r={2.9}
+                          fill="#FFD200"
+                          style={{ transformOrigin: 'center', transformBox: 'fill-box' }}
+                          initial={{ scale: 1 }}
+                          animate={reduceMotion ? undefined : { scale: [1, 1.45, 1] }}
+                          transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
+                        />
+                      )}
+                    </svg>
+                    <div style={{ fontSize: 10.5, fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {formatDistance(route.distanceMeters, unit)}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <ScrollingTicker
             label="PERSONAL HEATMAP  •  2026"
@@ -1096,7 +1184,9 @@ export const StorySlideContent: React.FC<SlideProps> = ({
         </div>
 
         <div style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'center' }}>
-          Tap any route to inspect details.
+          {heatmapMode === 'combined'
+            ? `${recap.combinedHeatmap.routeCount} overlapping routes stacked — repeated roads glow brightest.`
+            : 'Tap any route to inspect details.'}
         </div>
 
         {/* Interactive Route Lightbox */}

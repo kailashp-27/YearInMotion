@@ -14,7 +14,11 @@ import {
   YearComparison,
   YearRecap,
 } from '../types/strava';
-import { downsamplePoints, normalizeRoutePoints } from './routeParser';
+import {
+  downsamplePoints,
+  normalizeCombinedCityRoutes,
+  normalizeRoutePoints,
+} from './routeParser';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -518,6 +522,14 @@ export function buildYearRecap(params: {
     });
   }
 
+  // Combined true city heatmap across all 2026 routes (up to 60 routes)
+  const allYearRoutes = activities
+    .map((a) => routesByActivityId.get(a.id))
+    .filter((pts): pts is RoutePoint[] => Boolean(pts && pts.length >= 4))
+    .slice(0, 60)
+    .map((pts) => downsamplePoints(pts, 90));
+  const combinedHeatmap = normalizeCombinedCityRoutes(allYearRoutes);
+
   // Deterministic relatable comparisons (no NaN)
   const marathons = totalDistanceMeters / 42_195;
   const fiveKs = totalDistanceMeters / 5_000;
@@ -639,6 +651,7 @@ export function buildYearRecap(params: {
       monthsHeadline,
     },
     routes,
+    combinedHeatmap,
     personality,
     visibleSlides,
     isDemo,
