@@ -1,24 +1,42 @@
-# Year in Motion
+# Year in Motion — 2026 Wrapped
 
-A private, browser-only yearly fitness recap story built for Strava account export ZIPs — inspired by Wrapped-style recaps, designed for you and a few friends.
+A private, browser-only **2026 Wrapped** fitness recap built for Strava account export ZIPs — styled with bold condensed typography, smooth morphing transitions, interactive GPS heatmaps, and downloadable photos & video reels.
 
-- **100% client-side:** Everything runs inside your browser with JSZip, PapaParse, and Canvas 2D. No backend, no Strava API, no analytics, and nothing is ever uploaded.
-- **Privacy-first routes:** Start and end segments (~200 m on each end) are trimmed from every GPX/TCX/FIT route before drawing so home locations stay hidden.
-- **Shareable poster:** Export a **1080×1920 PNG** summary card on the final slide.
+**Live App:** https://year-in-motion-five.vercel.app
 
 ---
 
-## How to Request Your Strava Export ZIP
+## Features
 
-1. Sign in to Strava on the web (`strava.com`) and go to **Settings → My Account**.
-2. Scroll to **Download or Delete Your Account** and click **Get Started**.
-3. Click **Request Your Archive** (you do *not* need to delete your account).
-4. Wait for Strava's email with the archive download link, then download the `.zip` file.
-5. Open **Year in Motion**, optionally set your display name and units (`KM` / `MI`), and drop the `.zip` onto the upload card.
+- **100% Client-Side & Private:** Runs entirely inside your browser using JSZip, PapaParse, Canvas 2D, and `MediaRecorder`. No backend, no Strava API, no analytics, and nothing is ever uploaded.
+- **Home-Safe GPS Routes:** Trims the start and end (~200 m each) of every GPX/TCX/FIT route (including `.gz` files) before rendering so home locations stay hidden.
+- **9 Animated Story Slides:**
+  - Opening curved liquid-wave intro and continuous morphing `#FC4C02` ribbon across slides
+  - Total activities, distance, moving time, elevation, and relatable comparisons
+  - Sport breakdown, peak days, monthly bar chart, and **weekly consistency** streak grid
+  - Favourite weekday & habits playbook
+  - **Personal Heatmap** with a **Grid vs. Combined Map** additive-glow toggle and interactive route lightbox
+  - Summary poster with custom photo upload, **KM / MI** toggle, and 4 accent themes (**Orange**, **Volt**, **Ice**, **Mono**)
+- **Share & Download Everything:**
+  - Per-slide **1080×1920 PNG** download & native Web Share (with automatic download fallback)
+  - Slide 9 **Photo**, **Video (10s)** reel (5s theme-synced intro animation + 5s final poster hold with live `%` render progress), and **Share** button
+- **Smooth Controls:** Tap/swipe or arrow keys to navigate, top-bar **Play/Pause** toggle (plus `Space` and hold-to-pause with a clean chrome-free view), progress-bar jump, and **Replay** button.
+- **Fast Mobile Load:** Code-split `StoryPlayer` and lazy-loaded ZIP/CSV/route parsers keep initial load lightweight, paired with a custom Open Graph preview card for clean links in WhatsApp/iMessage.
 
 ---
 
-## How to Run Locally
+## How to Get Your Strava Export ZIP
+
+Works on both **phone** and **desktop** browsers:
+
+1. Open [strava.com/athlete/delete_your_account](https://www.strava.com/athlete/delete_your_account) and sign in to Strava.
+2. Under **Download or Delete Your Account**, tap **Get Started** → **Request Your Archive** *(do **not** click delete)*.
+3. Open the email link Strava sends you and download the `.zip` file.
+4. Open **Year in Motion**, optionally set your display name and units (`KM` / `MI`), and drop in the `.zip`.
+
+---
+
+## Run Locally
 
 ```bash
 npm install
@@ -34,7 +52,7 @@ npm test
 npm run build
 ```
 
-`npm run build` outputs a static bundle to `dist/`, ready to deploy directly on **Vercel** (zero-config Vite static preset, `vercel.json` included).
+`npm run build` outputs a static bundle to `dist/`, ready to deploy on **Vercel** (`vercel.json` included).
 
 ---
 

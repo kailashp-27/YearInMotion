@@ -298,8 +298,59 @@ input {
   animation: tickerScroll 24s linear infinite;
 }
 
+@keyframes sheenSweep {
+  0%,
+  55% {
+    transform: translateX(-140%) skewX(-20deg);
+  }
+  85%,
+  100% {
+    transform: translateX(220%) skewX(-20deg);
+  }
+}
+
+@keyframes pulseBeacon {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scale(1.45);
+    opacity: 0.35;
+  }
+}
+
+.sheen-pill {
+  position: relative;
+  overflow: hidden;
+}
+
+.sheen-pill::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  left: 0;
+  width: 45%;
+  height: 140%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(252, 76, 2, 0.22) 50%,
+    transparent 100%
+  );
+  animation: sheenSweep 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.pulse-beacon {
+  animation: pulseBeacon 2.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .ticker-track {
+  .ticker-track,
+  .sheen-pill::after,
+  .pulse-beacon {
     animation: none;
   }
   *,

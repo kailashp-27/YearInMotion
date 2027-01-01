@@ -1,9 +1,21 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, X } from 'lucide-react';
-import { MeasurementUnit, SlideId, YearRecap } from '../types/strava';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Pause,
+  Play,
+  RotateCcw,
+  Share2,
+  X,
+} from 'lucide-react';
+import { MeasurementUnit, PosterThemeId, SlideId, YearRecap } from '../types/strava';
 import { StorySlideContent } from './StorySlides';
 import { SportGlyph } from './BrandMotifs';
+import { renderSlideCardPng } from '../lib/exportCard';
+import { buildSafeFilename, saveOrShareBlob } from '../lib/shareHelper';
 
 interface StoryPlayerProps {
   recap: YearRecap;
@@ -70,6 +82,10 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
   const [paused, setPaused] = useState(false);
   const [isHolding, setIsHolding] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [heatmapMode, setHeatmapMode] = useState<'grid' | 'combined'>('grid');
+  const [posterTheme, setPosterTheme] = useState<PosterThemeId>('orange');
+  const [savingSlide, setSavingSlide] = useState<false | 'download' | 'share'>(false);
+  const [slideFeedback, setSlideFeedback] = useState<string | null>(null);
   const [showOpeningWipe, setShowOpeningWipe] = useState(() => !reduceMotion);
   const [wipeEpoch, setWipeEpoch] = useState(0);
   const [progress, setProgress] = useState(0);
@@ -96,12 +112,47 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
   const touchStartX = useRef<number | null>(null);
   const holdTimerRef = useRef<number | null>(null);
   const holdTriggeredRef = useRef(false);
+  const elapsedRef = useRef(0);
 
   const slides = recap.visibleSlides;
   const total = slides.length;
   const currentSlide = slides[Math.min(index, Math.max(0, total - 1))];
   const isLastSlide = index >= total - 1;
-  const effectivePaused = paused || isHolding || lightboxOpen;
+  const canShareCurrentSlide = currentSlide !== 'intro' && !isLastSlide;
+  const effectivePaused = paused || isHolding || lightboxOpen || savingSlide !== false;
+
+  useEffect(() => {
+    elapsedRef.current = 0;
+  }, [index, wipeEpoch]);
+
+  const handleSlidePhotoAction = useCallback(
+    async (mode: 'download' | 'share') => {
+      if (!currentSlide || savingSlide) return;
+      try {
+        setSavingSlide(mode);
+        const blob = await renderSlideCardPng(currentSlide, recap, unit, {
+          posterTheme,
+          heatmapMode,
+        });
+        const suffix =
+          currentSlide === 'routes' && heatmapMode === 'combined' ? 'heatmap' : currentSlide;
+        const filename = buildSafeFilename(recap.athleteName, recap.year, suffix, 'png');
+        const outcome = await saveOrShareBlob({
+          blob,
+          filename,
+          title: `${recap.athleteName}'s ${recap.year} Year in Motion`,
+          mode,
+        });
+        if (outcome !== 'cancelled') {
+          setSlideFeedback(outcome === 'shared' ? 'Shared!' : 'Saved!');
+          window.setTimeout(() => setSlideFeedback(null), 1800);
+        }
+      } finally {
+        setSavingSlide(false);
+      }
+    },
+    [currentSlide, savingSlide, recap, unit, posterTheme, heatmapMode]
+  );
 
   const goNext = useCallback(() => {
     setIsJump(false);
@@ -124,7 +175,7 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
     setIndex(target);
   };
 
-  // Timed auto-advancing progress bar
+  // Timed auto-advancing progress bar (preserves elapsed time across pause/resume)
   useEffect(() => {
     if (effectivePaused || isLastSlide || reduceMotion) {
       if (isLastSlide) setProgress(1);
@@ -133,13 +184,12 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
 
     let rafId = 0;
     let lastTs = performance.now();
-    let elapsed = 0;
 
     const tick = (now: number) => {
-      const dt = now - lastTs;
+      const dt = Math.min(120, now - lastTs);
       lastTs = now;
-      elapsed += dt;
-      const ratio = Math.min(1, elapsed / SLIDE_DURATION_MS);
+      elapsedRef.current += dt;
+      const ratio = Math.min(1, elapsedRef.current / SLIDE_DURATION_MS);
       setProgress(ratio);
 
       if (ratio >= 1) {
@@ -372,18 +422,82 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
               {index + 1}/{total}
             </span>
+            {paused && !isLastSlide && (
+              <span
+                style={{
+                  fontSize: 9.5,
+                  fontWeight: 800,
+                  letterSpacing: '0.08em',
+                  color: '#FC4C02',
+                  background: 'rgba(252,76,2,0.16)',
+                  border: '1px solid rgba(252,76,2,0.35)',
+                  borderRadius: 99,
+                  padding: '2px 7px',
+                }}
+              >
+                PAUSED
+              </span>
+            )}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {canShareCurrentSlide && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Download slide photo"
+                  title="Download this slide as PNG"
+                  disabled={savingSlide !== false}
+                  onClick={() => handleSlidePhotoAction('download')}
+                  style={{
+                    background: 'rgba(255,255,255,0.08)',
+                    border: 'none',
+                    color: slideFeedback === 'Saved!' ? '#4ADE80' : '#FFFFFF',
+                    borderRadius: 99,
+                    width: 30,
+                    height: 30,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {slideFeedback === 'Saved!' ? <Check size={14} /> : <Download size={14} />}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Share slide photo"
+                  title="Share this slide"
+                  disabled={savingSlide !== false}
+                  onClick={() => handleSlidePhotoAction('share')}
+                  style={{
+                    background: 'rgba(255,255,255,0.08)',
+                    border: 'none',
+                    color: slideFeedback === 'Shared!' ? '#4ADE80' : '#FFFFFF',
+                    borderRadius: 99,
+                    width: 30,
+                    height: 30,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {slideFeedback === 'Shared!' ? <Check size={14} /> : <Share2 size={14} />}
+                </button>
+              </>
+            )}
             {!isLastSlide && !reduceMotion && (
               <button
                 type="button"
                 aria-label={paused ? 'Play story' : 'Pause story'}
+                aria-pressed={paused}
+                title={paused ? 'Resume story (Space)' : 'Pause story (Space)'}
                 onClick={() => setPaused((p) => !p)}
                 style={{
-                  background: 'rgba(255,255,255,0.08)',
-                  border: 'none',
-                  color: '#FFFFFF',
+                  background: paused ? 'rgba(252,76,2,0.22)' : 'rgba(255,255,255,0.08)',
+                  border: paused ? '1px solid rgba(252,76,2,0.45)' : 'none',
+                  color: paused ? '#FC4C02' : '#FFFFFF',
                   borderRadius: 99,
                   width: 30,
                   height: 30,
@@ -393,7 +507,7 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
                   cursor: 'pointer',
                 }}
               >
-                {paused ? <Play size={14} fill="currentColor" /> : <Pause size={14} />}
+                {paused ? <Play size={13} fill="currentColor" /> : <Pause size={14} />}
               </button>
             )}
             <button
@@ -535,6 +649,10 @@ export const StoryPlayer: React.FC<StoryPlayerProps> = ({
                 recap={recap}
                 unit={unit}
                 onUnitChange={onUnitChange}
+                posterTheme={posterTheme}
+                onPosterThemeChange={setPosterTheme}
+                heatmapMode={heatmapMode}
+                onHeatmapModeChange={setHeatmapMode}
                 lightboxOpen={lightboxOpen}
                 onLightboxChange={setLightboxOpen}
               />

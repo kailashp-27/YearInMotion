@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { lazy, Suspense, useMemo, useState } from 'react';
 import { LoadedArchive, MeasurementUnit } from './types/strava';
-import { loadStravaZip } from './lib/zipLoader';
 import { buildYearRecap } from './lib/recapEngine';
 import { UploadScreen } from './components/UploadScreen';
-import { StoryPlayer } from './components/StoryPlayer';
+
+const StoryPlayer = lazy(() =>
+  import('./components/StoryPlayer').then((m) => ({ default: m.StoryPlayer }))
+);
 
 const WRAPPED_YEAR = 2026;
 
@@ -25,6 +27,7 @@ export const App: React.FC = () => {
     setProgressRatio(0.08);
 
     try {
+      const { loadStravaZip } = await import('./lib/zipLoader');
       const loaded = await loadStravaZip(file, (msg, ratio) => {
         setProgressText(msg);
         setProgressRatio(ratio);
@@ -69,18 +72,38 @@ export const App: React.FC = () => {
 
   if (archive && recap && recap.visibleSlides.length > 0) {
     return (
-      <StoryPlayer
-        recap={recap}
-        unit={unit}
-        onUnitChange={(u) => {
-          setUnit(u);
-          setUnitTouched(true);
-        }}
-        onClose={() => {
-          setArchive(null);
-          setErrorMessage(null);
-        }}
-      />
+      <Suspense
+        fallback={
+          <div
+            style={{
+              minHeight: '100dvh',
+              background: '#060607',
+              color: 'rgba(255,255,255,0.7)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: 14,
+              fontWeight: 600,
+              letterSpacing: '0.02em',
+            }}
+          >
+            Loading your 2026 story…
+          </div>
+        }
+      >
+        <StoryPlayer
+          recap={recap}
+          unit={unit}
+          onUnitChange={(u) => {
+            setUnit(u);
+            setUnitTouched(true);
+          }}
+          onClose={() => {
+            setArchive(null);
+            setErrorMessage(null);
+          }}
+        />
+      </Suspense>
     );
   }
 

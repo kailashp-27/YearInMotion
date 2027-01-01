@@ -6,8 +6,10 @@ import {
   Check,
   Clock,
   Download,
+  Film,
   Flame,
   Mountain,
+  Share2,
   X,
   Zap,
 } from 'lucide-react';
@@ -26,6 +28,8 @@ import {
   formatShortDate,
 } from '../lib/formatters';
 import { renderSummaryCardPng } from '../lib/exportCard';
+import { renderSummaryVideo } from '../lib/exportVideo';
+import { buildSafeFilename, saveOrShareBlob } from '../lib/shareHelper';
 import {
   OrbitalRingsAccent,
   ScrollingTicker,
@@ -39,6 +43,10 @@ interface SlideProps {
   recap: YearRecap;
   unit: MeasurementUnit;
   onUnitChange: (unit: MeasurementUnit) => void;
+  posterTheme: PosterThemeId;
+  onPosterThemeChange: (theme: PosterThemeId) => void;
+  heatmapMode: 'grid' | 'combined';
+  onHeatmapModeChange: (mode: 'grid' | 'combined') => void;
   lightboxOpen: boolean;
   onLightboxChange: (open: boolean) => void;
 }
@@ -112,17 +120,27 @@ export const StorySlideContent: React.FC<SlideProps> = ({
   recap,
   unit,
   onUnitChange,
+  posterTheme,
+  onPosterThemeChange,
+  heatmapMode,
+  onHeatmapModeChange,
   onLightboxChange,
 }) => {
   const reduceMotion = useReducedMotion();
-  const [exporting, setExporting] = useState(false);
-  const [exported, setExported] = useState(false);
+  const [exportingKind, setExportingKind] = useState<null | 'photo' | 'video' | 'share'>(null);
+  const [videoProgress, setVideoProgress] = useState<number | null>(null);
+  const [exportedKind, setExportedKind] = useState<null | 'photo' | 'video' | 'share'>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [customPhoto, setCustomPhoto] = useState<string | undefined>(undefined);
-  const [posterTheme, setPosterTheme] = useState<PosterThemeId>('orange');
   const [selectedRoute, setSelectedRoute] = useState<ParsedRoute | null>(null);
-  const [heatmapMode, setHeatmapMode] = useState<'grid' | 'combined'>('grid');
   const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const videoAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      videoAbortRef.current?.abort();
+    };
+  }, []);
 
   // Smooth overlapping 2-phase Slide 1 intro timeline (pairs with full-frame StoryPlayer wave)
   // Phase 1 (0-2.55s): "Nice work!" + "Rewinding your 2026 highlights…" revealed cleanly as orange wave clears
@@ -159,34 +177,65 @@ export const StorySlideContent: React.FC<SlideProps> = ({
     onLightboxChange(false);
   };
 
-  const handleDownloadPng = async () => {
+  const handlePhotoOrShare = async (mode: 'download' | 'share') => {
+    const kind = mode === 'share' ? 'share' : 'photo';
     try {
-      setExporting(true);
+      setExportingKind(kind);
       setExportError(null);
       const blob = await renderSummaryCardPng(
         { ...recap, avatarDataUrl: effectiveAvatar },
         unit,
         posterTheme
       );
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      const safeName =
-        recap.athleteName
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/^-|-$/g, '') || 'athlete';
-      a.download = `year-in-motion-${recap.year}-${safeName}.png`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      setExported(true);
-      setTimeout(() => setExported(false), 3000);
+      const filename = buildSafeFilename(recap.athleteName, recap.year, 'poster', 'png');
+      const outcome = await saveOrShareBlob({
+        blob,
+        filename,
+        title: `${recap.athleteName}'s ${recap.year} Year in Motion`,
+        mode,
+      });
+      if (outcome !== 'cancelled') {
+        setExportedKind(kind);
+        window.setTimeout(() => setExportedKind(null), 2600);
+      }
     } catch (err) {
       setExportError(err instanceof Error ? err.message : 'Could not export PNG.');
     } finally {
-      setExporting(false);
+      setExportingKind(null);
+    }
+  };
+
+  const handleDownloadVideo = async () => {
+    const ctrl = new AbortController();
+    videoAbortRef.current = ctrl;
+    try {
+      setExportingKind('video');
+      setVideoProgress(0);
+      setExportError(null);
+      const { blob, ext } = await renderSummaryVideo({
+        recap: { ...recap, avatarDataUrl: effectiveAvatar },
+        unit,
+        themeId: posterTheme,
+        signal: ctrl.signal,
+        onProgress: ({ pct }) => setVideoProgress(pct),
+      });
+      const filename = buildSafeFilename(recap.athleteName, recap.year, 'reel', ext);
+      await saveOrShareBlob({
+        blob,
+        filename,
+        title: `${recap.athleteName}'s ${recap.year} Year in Motion`,
+        mode: 'download',
+      });
+      setExportedKind('video');
+      window.setTimeout(() => setExportedKind(null), 3000);
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setExportError(err instanceof Error ? err.message : 'Could not record video.');
+      }
+    } finally {
+      setExportingKind(null);
+      setVideoProgress(null);
+      videoAbortRef.current = null;
     }
   };
 
@@ -1016,7 +1065,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({
                 <button
                   key={mode}
                   type="button"
-                  onClick={() => setHeatmapMode(mode)}
+                  onClick={() => onHeatmapModeChange(mode)}
                   style={{
                     border: 'none',
                     borderRadius: 999,
@@ -1580,7 +1629,7 @@ export const StorySlideContent: React.FC<SlideProps> = ({
                 type="button"
                 aria-label={`${theme.label} theme`}
                 aria-pressed={active}
-                onClick={() => setPosterTheme(theme.id)}
+                onClick={() => onPosterThemeChange(theme.id)}
                 style={{
                   width: 28,
                   height: 28,
@@ -1632,30 +1681,89 @@ export const StorySlideContent: React.FC<SlideProps> = ({
         </div>
       </div>
 
-      {/* ONLY ONE button labeled 'Download' */}
-      <div className="story-interactive">
-        <button
-          type="button"
-          className="btn-primary"
-          disabled={exporting}
-          onClick={handleDownloadPng}
-          style={{
-            width: '100%',
-            padding: '14px 20px',
-            fontSize: 16,
-            background: '#FFFFFF',
-            color: '#0B0B0D',
-            boxShadow: '0 14px 36px rgba(0,0,0,0.45)',
-          }}
-        >
-          {exported ? <Check size={18} /> : <Download size={18} />}
-          {exporting ? 'Downloading…' : exported ? 'Downloaded' : 'Download'}
-        </button>
+      {/* Photo / Video (5s anim + 5s hold) / Share row */}
+      <div className="story-interactive" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8 }}>
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={exportingKind !== null}
+            onClick={() => handlePhotoOrShare('download')}
+            style={{
+              padding: '13px 12px',
+              fontSize: 14.5,
+              background: '#FFFFFF',
+              color: '#0B0B0D',
+              boxShadow: '0 10px 26px rgba(0,0,0,0.45)',
+            }}
+          >
+            {exportedKind === 'photo' ? <Check size={16} /> : <Download size={16} />}
+            {exportingKind === 'photo'
+              ? 'Saving…'
+              : exportedKind === 'photo'
+              ? 'Saved'
+              : 'Photo'}
+          </button>
+
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={exportingKind !== null}
+            onClick={handleDownloadVideo}
+            style={{
+              position: 'relative',
+              overflow: 'hidden',
+              padding: '13px 12px',
+              fontSize: 14.5,
+              background: activeTheme.accent,
+              color: posterTheme === 'volt' || posterTheme === 'mono' ? '#0B0B0D' : '#FFFFFF',
+              boxShadow: '0 10px 26px rgba(0,0,0,0.45)',
+            }}
+          >
+            {exportingKind === 'video' && videoProgress !== null && (
+              <span
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  width: `${videoProgress}%`,
+                  background:
+                    posterTheme === 'volt' || posterTheme === 'mono'
+                      ? 'rgba(0,0,0,0.12)'
+                      : 'rgba(255,255,255,0.22)',
+                  transition: 'width 0.16s linear',
+                  pointerEvents: 'none',
+                }}
+              />
+            )}
+            <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              {exportedKind === 'video' ? <Check size={16} /> : <Film size={16} />}
+              {exportingKind === 'video' && videoProgress !== null
+                ? `Rendering ${videoProgress}%`
+                : exportedKind === 'video'
+                ? 'Saved'
+                : 'Video (10s)'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            aria-label="Share poster"
+            title="Share poster"
+            className="btn-secondary"
+            disabled={exportingKind !== null}
+            onClick={() => handlePhotoOrShare('share')}
+            style={{
+              padding: '13px 14px',
+              background: '#17191E',
+            }}
+          >
+            {exportedKind === 'share' ? <Check size={16} color="#4ADE80" /> : <Share2 size={16} />}
+          </button>
+        </div>
 
         {exportError && (
-          <div style={{ fontSize: 12, color: '#FCA5A5', textAlign: 'center', marginTop: 6 }}>
-            {exportError}
-          </div>
+          <div style={{ fontSize: 12, color: '#FCA5A5', textAlign: 'center' }}>{exportError}</div>
         )}
       </div>
     </div>

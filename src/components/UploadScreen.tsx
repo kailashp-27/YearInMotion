@@ -1,5 +1,13 @@
 import React, { useRef, useState } from 'react';
-import { Upload, ChevronDown, AlertCircle, Zap, User } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import {
+  AlertCircle,
+  ChevronDown,
+  ExternalLink,
+  Upload,
+  User,
+  Zap,
+} from 'lucide-react';
 import { MeasurementUnit } from '../types/strava';
 import { SportGlyph, SweepingOrangeRibbon, YearInMotionLockup } from './BrandMotifs';
 
@@ -29,6 +37,7 @@ export const UploadScreen: React.FC<UploadScreenProps> = ({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
+  const reduceMotion = useReducedMotion();
 
   const handleFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -107,14 +116,14 @@ export const UploadScreen: React.FC<UploadScreenProps> = ({
             <p
               style={{
                 margin: 0,
-                fontSize: 14,
+                fontSize: 15,
+                fontWeight: 600,
                 lineHeight: 1.45,
-                color: 'rgba(255,255,255,0.88)',
+                color: 'rgba(255,255,255,0.9)',
                 maxWidth: 380,
               }}
             >
-              Drop your Strava export ZIP to watch an animated 2026 recap with weekly
-              consistency, interactive GPS traces, and a 1080×1920 poster.
+              Drop your Strava export ZIP
             </p>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 16 }}>
@@ -140,6 +149,162 @@ export const UploadScreen: React.FC<UploadScreenProps> = ({
         </section>
 
         <section className="card-panel" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* Step 1: Natural onboarding card drawing attention to getting the Strava ZIP */}
+          <motion.div
+            initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            style={{
+              background: 'linear-gradient(135deg, #191C23 0%, #121419 100%)',
+              border: '1px solid rgba(255,255,255,0.12)',
+              borderRadius: 18,
+              padding: '13px 14px',
+              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.06)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div style={{ minWidth: 0 }}>
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 10.5,
+                    fontWeight: 800,
+                    letterSpacing: '0.09em',
+                    color: 'rgba(255,255,255,0.62)',
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  <span style={{ position: 'relative', display: 'inline-flex', width: 8, height: 8 }}>
+                    <span
+                      className="pulse-beacon"
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        borderRadius: 999,
+                        background: '#FC4C02',
+                      }}
+                    />
+                    <span
+                      style={{
+                        position: 'relative',
+                        width: 8,
+                        height: 8,
+                        borderRadius: 999,
+                        background: '#FC4C02',
+                      }}
+                    />
+                  </span>
+                  Step 1 · Need your ZIP?
+                </div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: '#FFFFFF', marginTop: 3 }}>
+                  Request your Strava archive
+                </div>
+              </div>
+
+              <a
+                href="https://www.strava.com/athlete/delete_your_account"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="sheen-pill"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  background: '#FFFFFF',
+                  color: '#0B0B0D',
+                  textDecoration: 'none',
+                  fontWeight: 800,
+                  fontSize: 12.5,
+                  padding: '9px 13px',
+                  borderRadius: 999,
+                  flexShrink: 0,
+                  boxShadow: '0 6px 18px rgba(0,0,0,0.4)',
+                }}
+              >
+                Get ZIP
+                <ExternalLink size={13} strokeWidth={2.4} />
+              </a>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowGuide((v) => !v)}
+              aria-expanded={showGuide}
+              style={{
+                background: 'none',
+                border: 'none',
+                borderTop: '1px solid rgba(255,255,255,0.07)',
+                padding: '8px 0 0',
+                color: 'rgba(255,255,255,0.65)',
+                fontSize: 12,
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                cursor: 'pointer',
+              }}
+            >
+              <span>How to download in 3 quick steps</span>
+              <ChevronDown
+                size={15}
+                style={{
+                  transform: showGuide ? 'rotate(180deg)' : 'rotate(0deg)',
+                  transition: 'transform 0.2s ease',
+                }}
+              />
+            </button>
+
+            <AnimatePresence initial={false}>
+              {showGuide && (
+                <motion.ol
+                  initial={reduceMotion ? false : { opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.22, ease: 'easeOut' }}
+                  style={{
+                    margin: 0,
+                    paddingLeft: 18,
+                    fontSize: 12.5,
+                    lineHeight: 1.55,
+                    color: 'rgba(255,255,255,0.78)',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <li>
+                    Tap <strong>Get ZIP</strong> above and sign in to Strava in your browser.
+                  </li>
+                  <li>
+                    Tap <strong>Get Started</strong> → <strong>Request Your Archive</strong> (do{' '}
+                    <em>not</em> click delete).
+                  </li>
+                  <li>
+                    Open the email link Strava sends you, save the <code>.zip</code>, and drop it
+                    in Step 2 below.
+                  </li>
+                </motion.ol>
+              )}
+            </AnimatePresence>
+          </motion.div>
+
+          {/* Step 2 divider label */}
+          <div
+            style={{
+              fontSize: 10.5,
+              fontWeight: 800,
+              letterSpacing: '0.09em',
+              color: 'rgba(255,255,255,0.52)',
+              textTransform: 'uppercase',
+              marginBottom: -4,
+            }}
+          >
+            Step 2 · Upload &amp; Unwrap
+          </div>
+
           {/* Quick-Edit Name & Units before dropping ZIP */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 10, alignItems: 'end' }}>
             <div>
@@ -163,7 +328,7 @@ export const UploadScreen: React.FC<UploadScreenProps> = ({
                 id="upload-name-input"
                 type="text"
                 value={athleteName}
-                placeholder="Auto-read from profile.csv"
+                placeholder="Auto from profile"
                 maxLength={32}
                 disabled={isLoading}
                 onChange={(e) => onAthleteNameChange(e.target.value)}
@@ -346,54 +511,6 @@ export const UploadScreen: React.FC<UploadScreenProps> = ({
             <Upload size={16} />
             Choose ZIP
           </button>
-
-          <button
-            type="button"
-            onClick={() => setShowGuide((v) => !v)}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--text-muted)',
-              fontSize: 12.5,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '2px 2px',
-              cursor: 'pointer',
-            }}
-          >
-            <span>How do I get my Strava export ZIP?</span>
-            <ChevronDown
-              size={16}
-              style={{
-                transform: showGuide ? 'rotate(180deg)' : 'rotate(0deg)',
-                transition: 'transform 0.2s ease',
-              }}
-            />
-          </button>
-
-          {showGuide && (
-            <ol
-              style={{
-                margin: 0,
-                paddingLeft: 18,
-                fontSize: 12.5,
-                lineHeight: 1.55,
-                color: 'rgba(255,255,255,0.75)',
-              }}
-            >
-              <li>
-                Open Strava on the web → <strong>Settings → My Account</strong>.
-              </li>
-              <li>
-                Under <strong>Download or Delete Your Account</strong>, click{' '}
-                <strong>Get Started</strong> and request your archive.
-              </li>
-              <li>
-                Download the ZIP link Strava emails you and drop that ZIP file right here.
-              </li>
-            </ol>
-          )}
         </section>
       </div>
 
